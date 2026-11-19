@@ -186,16 +186,18 @@ def test_feasibility_acceptance_preserves_platform_semantics(feq, gap, converged
     assert old.evaluate(None, None, 0, None, solved).accepted is tabletop
 
 
-def test_xy_overlap_accepts_overhang_before_volumetric_validation():
+def test_excavator_build_gate_rejects_overhang_before_simulation():
     app, inventory, state = inputs()
     # Center at the target's right edge: XY overlap exists but most of the
-    # stone is outside. The legacy build gate retains it for downstream scoring.
+    # stone is outside. Volumetric containment rejects it before simulation.
     pose = np.array([1.2, 0., .5, 0., 0., 0., 1.])
     solved = PlacementSolveResult(pose, 0., 0.)
     initial = InitializedPlacement(pose, 0.)
     assert TargetXYOverlapFilter().evaluate(inventory, state, 2, initial, solved).accepted
-    containment = TargetContainmentFilter(VoxelOverlapEvaluator(inventory.target, resolution=.03), .7)
-    assert not containment.evaluate(inventory, state, 2, initial, solved).accepted
+    gate, = app.build_target_filters(inventory, VoxelOverlapEvaluator(inventory.target, resolution=.03))
+    assert isinstance(gate, TargetContainmentFilter)
+    assert gate.threshold == app.environment_profile.reward.containment_threshold
+    assert not gate.evaluate(inventory, state, 2, initial, solved).accepted
     solved = PlacementSolveResult(pose + np.array([10., 0., 0., 0., 0., 0., 0.]), 0., 0.)
     assert not TargetXYOverlapFilter().evaluate(inventory, state, 2, initial, solved).accepted
 

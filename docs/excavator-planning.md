@@ -2272,10 +2272,11 @@ parallel scheduling, inventory, and simulation profiles also influence results.
 Initial height comes from `model_<id>_mesh.ply`, with hull fallback when absent.
 Both footprints receive 0.12 m padding and the pose receives 0.15 m clearance.
 PLY assets used by planning are included in saved-context hashes. The build gate
-checks XY target overlap, summed penetration residual <= 0.0001 m (0.1 mm),
+checks volumetric target containment >= the reward containment threshold (0.5),
+summed penetration residual <= 0.0001 m (0.1 mm),
 and equilibrium residual < 1.0;
 native convergence flags are diagnostic rather than an additional rejection.
-Volumetric containment remains part of simulation/reward evaluation. Placed
+Simulation checks containment again after settling. Placed
 stones farther than 0.5 m from the target's XY rectangle become posegen boundary
 bodies. No catalog stones are banned by default.
 

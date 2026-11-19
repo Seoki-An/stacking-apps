@@ -156,25 +156,21 @@ def test_coordinator_runs_complete_deterministic_search_cycles() -> None:
     assert result.failed_evaluations == 0
 
 
-def test_empty_root_can_retry_unconsumed_fresh_proposals_and_receives_deadline():
+def test_empty_root_pool_skips_same_floor_retry():
     from dataclasses import replace
     from types import SimpleNamespace
 
     class EmptyThenFresh:
         def __init__(self):
             self.retry = False
-            self.deadlines = []
             self.last_statistics = SimpleNamespace(fresh_exhausted=False)
 
         def generate(self, state, observation, request):
-            self.deadlines.append(request.deadline)
             if not self.retry:
                 return ActionGenerationResult((), attempts=0, exhausted=True)
-            self.last_statistics.fresh_exhausted = True
             return ActionGenerationResult((ActionCandidate(_action(0)),), attempts=1, exhausted=True)
 
         def begin_retry(self, excluded):
-            assert not excluded
             self.retry = True
 
     generator = EmptyThenFresh()
@@ -185,10 +181,10 @@ def test_empty_root_can_retry_unconsumed_fresh_proposals_and_receives_deadline()
     )
     result = search.search(MCTSNode(state=_state(), observation=()),
         MCTSSearchRequest(iterations=3, max_time_seconds=10.0, ))
-    assert result.selected is not None
-    assert generator.retry
-    assert len(generator.deadlines) == 2
-    assert generator.deadlines[1] == generator.deadlines[0]
+    # Fresh proposals remain, but an empty pool has nothing to diversify.
+    assert not generator.retry
+    assert result.root_retry.rounds == 0
+    assert result.selected is None
 
 
 def test_initial_depth1_schedule_prevents_early_descendant_expansion() -> None:

@@ -331,6 +331,8 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
             if callable(reset_generator_statistics):
                 reset_generator_statistics()
 
+            calls_before = counters.expansion_calls
+            generated_before = counters.generated_candidates
             self._prepare_root(
                 root,
                 request,
@@ -338,6 +340,8 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                 iteration_deadline,
                 reseed=request.reset_statistics,
             )
+            empty_pool = (counters.expansion_calls > calls_before
+                          and counters.generated_candidates == generated_before)
             for child in root.evaluated_children():
                 if not child.children:
                     child.info.pop("root_lookahead_attempted", None)
@@ -357,6 +361,10 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                     break
                 if deadline is not None and time.monotonic() >= deadline:
                     break
+                # A drawn pool without candidates leaves nothing to diversify
+                # on this floor; the floor-fill fallback takes over.
+                if empty_pool:
+                    break
                 retired = root.retire_failed_children()
                 cem = getattr(self.root_action_generator, "last_statistics", None)
                 fresh_remaining = cem is not None and not cem.fresh_exhausted
@@ -371,6 +379,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                 begin_retry = getattr(self.root_action_generator, "begin_retry", None)
                 if callable(begin_retry):
                     begin_retry(excluded_actions)
+                calls_before = counters.expansion_calls
                 generated_before = counters.generated_candidates
                 accepted_before = counters.root_validation_attempts - (
                     counters.root_validation_failures
@@ -381,6 +390,8 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                     counters,
                     deadline,
                 )
+                empty_pool = (counters.expansion_calls > calls_before
+                              and counters.generated_candidates == generated_before)
                 counters.root_lookahead_eligible += len(
                     self._root_lookahead_eligible_children(root)
                 )

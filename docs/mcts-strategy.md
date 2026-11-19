@@ -555,7 +555,9 @@ root paths remain available if repair cannot recover other alternatives.
 
 **Root retries run only if final selection returns no candidate.** They retire
 rejected roots, request a diversified CEM pool excluding earlier roots, and
-long-validate fresh placements. Initial lookahead plus retry depth extension
+long-validate fresh placements. A pool that generates no candidate ends the
+retries, since there is nothing left to diversify on that floor; the sampling
+fallback runs next. Initial lookahead plus retry depth extension
 builds continuations to the required depth before final selection and repair
 run again. Increasing root retry rounds alone does not improve alternatives
 when some root already qualifies.

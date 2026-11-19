@@ -1274,7 +1274,7 @@ Action construction applies the following current checks:
 | Solver convergence flag | Not required by the generic filter | Not required by the generic filter |
 | Gap residual | $c_{\mathrm{gap}}\le0.0001$ | $c_{\mathrm{gap}}\le0.003$ |
 | Legacy-form equilibrium metric | $c_{\mathrm{feq}}<1$ | $c_{\mathrm{feq}}<1$ |
-| Target gate | Solved object's XY AABB overlaps nominal target rectangle | Estimated volumetric containment at least 0.5 |
+| Target gate | Estimated volumetric containment at least 0.5 | Estimated volumetric containment at least 0.5 |
 | Strict floor filter | Disabled; floor guidance only in initial XY sampling | Enabled, with the conditional search fallback |
 | Scan-relative orientation filter | Disabled in current PCA mode | Enabled |
 

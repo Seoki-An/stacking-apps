@@ -11,7 +11,6 @@ from stacking_common.actions.orientation import InventoryOrientationProvider, Pr
 from stacking_common.assets import ObjectAssetLoader
 from stacking_common.environment import CoreSimulationProfile, EnvironmentProfile
 from stacking_common.actions import CorePosegenProfile
-from stacking_common.actions.scored import TargetXYOverlapFilter
 from stacking_common.actions.ply_height import PlyHeightInitializer
 from stacking_common.planning import PlacementPlanningProblem, SolverProfileFiles
 from stacking_common.profiles import (
@@ -127,9 +126,6 @@ class ExcavatorApplication(StackingSearchApplication):
     def build_orientation_filters(self, floor_policy):
         from stacking_common.actions import ScanOrientationFilter
         return (ScanOrientationFilter(floor_policy),) if self.pose_from_scan else ()
-
-    def build_target_filters(self, inventory, overlap_evaluator):
-        return (TargetXYOverlapFilter(),)
 
     def additional_context_assets(self, inventory):
         directory = self.repository_root / self.inventory_profile.model_directory
