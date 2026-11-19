@@ -15,6 +15,12 @@ from stacking_common.planning import CoreSceneBuilder, SceneMobility, SceneObjec
 from .types import InitializedPlacement, PlacementSolveResult
 
 
+def _frozen(array):
+    """Mark a fresh array read-only so result diagnostics need not copy it."""
+    array.flags.writeable = False
+    return array
+
+
 _CONFIG_FIELDS = {
     "trust_region": frozenset(
         {
@@ -395,6 +401,19 @@ class CorePlacementPoseSolver:
     def _placement_result(self, result, native_mass_scale):
         return PlacementSolveResult(**self._placement_values(result, native_mass_scale))
 
+    def _equilibrium_scale(self, index):
+        """Return a body's (weight, volume length) for residual normalization."""
+        scales = self.__dict__.setdefault("_equilibrium_scales", {})
+        if index not in scales:
+            if not 0 <= index < len(self.inventory):
+                raise ValueError("equilibrium wrench has an unknown body entity ID")
+            body = self.inventory[index]
+            if not (math.isfinite(body.mass) and body.mass > 0.0
+                    and math.isfinite(body.volume) and body.volume > 0.0):
+                raise ValueError("equilibrium normalization requires positive finite mass and volume")
+            scales[index] = (body.mass * self.gravity, float(np.cbrt(body.volume)))
+        return scales[index]
+
     def _placement_values(self, result, native_mass_scale):
         stats = result.solver
         diagnostics = {
@@ -413,7 +432,7 @@ class CorePlacementPoseSolver:
             "posegen_contact_points": dict(result.contact_point),
             "posegen_contact_normals": dict(result.contact_normal),
             "posegen_contact_forces": {
-                entity_id: np.asarray(forces, dtype=float).reshape(-1, 3) * native_mass_scale
+                entity_id: _frozen(np.asarray(forces, dtype=float).reshape(-1, 3) * native_mass_scale)
                 for entity_id, forces in result.contact_force.items()
             },
         }
@@ -435,28 +454,24 @@ class CorePlacementPoseSolver:
             raise ValueError("posegen result must contain residual wrenches")
         # Native entity IDs are inventory indices + 1, not object IDs.
         # Use each participating body's own weight and volume length scale.
+        entities = [int(entity_id) for entity_id in net_wrench]
+        scales = [self._equilibrium_scale(entity - 1) for entity in entities]
+        try:
+            wrenches = np.array(list(net_wrench.values()), dtype=float)
+        except ValueError:
+            wrenches = None
+        if (wrenches is None or wrenches.shape != (len(entities), 6)
+                or not np.isfinite(wrenches).all()):
+            raise ValueError("equilibrium wrench must be a finite six-vector")
+        wrenches = _frozen(wrenches * native_mass_scale)
         residuals = []
-        for entity_id, wrench in net_wrench.items():
-            index = int(entity_id) - 1
-            if not 0 <= index < len(self.inventory):
-                raise ValueError("equilibrium wrench has an unknown body entity ID")
-            body = self.inventory[index]
-            if not (math.isfinite(body.mass) and body.mass > 0.0
-                    and math.isfinite(body.volume) and body.volume > 0.0):
-                raise ValueError("equilibrium normalization requires positive finite mass and volume")
-            wrench = np.asarray(wrench, dtype=float)
-            if wrench.shape != (6,) or not np.all(np.isfinite(wrench)):
-                raise ValueError("equilibrium wrench must be a finite six-vector")
-            wrench = wrench * native_mass_scale
-            weight = body.mass * self.gravity
-            length = float(np.cbrt(body.volume))
-            residuals.append(float(np.linalg.norm(wrench[:3]) / weight
-                                   + np.linalg.norm(wrench[3:]) / (weight * length)))
+        for wrench, (weight, length) in zip(wrenches, scales):
+            # Same arithmetic as np.linalg.norm on a vector: sqrt(x.dot(x)).
+            force, moment = wrench[:3], wrench[3:]
+            residuals.append(math.sqrt(force.dot(force)) / weight
+                             + math.sqrt(moment.dot(moment)) / (weight * length))
         diagnostics["posegen_equilibrium_residual_normalized"] = max(residuals)
-        diagnostics["posegen_residual_wrenches"] = {
-            int(entity): np.asarray(wrench, dtype=float) * native_mass_scale
-            for entity, wrench in net_wrench.items()
-        }
+        diagnostics["posegen_residual_wrenches"] = dict(zip(entities, wrenches))
         # Keep the serialized c_feq field, but new actions use the same
         # normalized residual as reward/prior scoring, not the legacy L1 metric.
         return dict(
