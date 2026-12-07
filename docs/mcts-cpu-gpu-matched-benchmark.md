@@ -3,6 +3,8 @@
 Updated on 2026-11-18 after reading the new `../stacking-paper/root.pdf`,
 “Planning Irregular Stone Stacking via GPU-Accelerated Monte Carlo Tree Search
 with Differentiable Pose Optimization.” Preparation ran no timing experiments.
+All 144 requested fixed-batch trials subsequently completed on 2026-11-19; see
+[measured results, outcome checks and figures](mcts-cpu-gpu-fixed-batches-results-20261118.md).
 
 The main comparison is now **time to process the same N batches, each containing
 the same B candidate inputs**, rather than MCTS searches with equal iteration
@@ -109,11 +111,12 @@ aggregation and file output are outside these intervals. Native calls return
 completed results, so CUDA submission time alone is not being measured.
 BLAS/OpenMP/MKL each use one thread to avoid CPU worker oversubscription.
 
-The primary table for each stage/case has the following structure:
+The primary table for each stage/case has the following structure; completed
+values are in the [results report](mcts-cpu-gpu-fixed-batches-results-20261118.md):
 
 | B | Timed batches N | Candidates N×B | CPU total seconds | GPU total seconds | CPU/GPU time ratio |
 | --- | --- | --- | --- | --- | --- |
-| 32, 64, 128, 256 | 10 | 320, 640, 1,280, 2,560 | — | — | — |
+| 32, 64, 128, 256 | 10 | 320, 640, 1,280, 2,560 | see results | see results | see results |
 
 Mean and sample standard deviation of total times across seeds are reported,
 along with seconds/batch, candidates/s and outcomes. The ratio is mean CPU
