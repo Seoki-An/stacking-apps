@@ -104,7 +104,7 @@ rejects unresolved initialization explicitly.
 
 These are historical pose-noise measurements. Clearance repair and its benchmark
 controls have been removed after switching to velocity disturbances. Use
-`tests/benchmark_place_force_disturbance.py` to measure current candidate
+`benchmarks/benchmark_place_force_disturbance.py` to measure current candidate
 validation overhead; it compares disturbance trials with nominal validation alone.
 
 ## Original CPU/CUDA comparison — 2026-10-02
@@ -165,11 +165,11 @@ Use the same source/native binary and platform profiles identified in the JSON. 
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 QT_QPA_PLATFORM=offscreen \
-  python tests/benchmark_excavator_cuda_mcts.py \
+  python benchmarks/benchmark_excavator_cuda_mcts.py \
   --backend cpu --seed 0 --output /tmp/empty-cpu-seed0.json
 
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 QT_QPA_PLATFORM=offscreen \
-  python tests/benchmark_excavator_cuda_mcts.py \
+  python benchmarks/benchmark_excavator_cuda_mcts.py \
   --backend cuda --seed 0 --state /tmp/state9.pkl \
   --output /tmp/placed9-cuda-seed0.json
 ```

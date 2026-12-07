@@ -162,14 +162,14 @@ All artifacts are in `/tmp/mcts-late-profile-20261029/`:
 - `state{30,35,40}.pkl`: locally exported trusted parent states.
 - `native/stacking_core`: the private pinned binary used by every run.
 
-The reusable capture driver is `tests/profile_mcts_simulation_kernels.py`. For
+The reusable capture driver is `benchmarks/profile_mcts_simulation_kernels.py`. For
 one search, wrap its command with:
 
 ```bash
 nsys profile --trace=cuda --sample=none --cpuctxsw=none \
   --cuda-graph-trace=node --capture-range=cudaProfilerApi \
   --capture-range-end=repeat:3 --output /tmp/step31 \
-  python tests/profile_mcts_simulation_kernels.py --cuda-capture \
+  python benchmarks/profile_mcts_simulation_kernels.py --cuda-capture \
   --native-profile-output /tmp/step31-native.json \
   --profile-output /tmp/step31-stages.json \
   --backend cuda --seed 0 --iterations 512 --early-stops excursion \

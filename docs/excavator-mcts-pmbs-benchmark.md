@@ -13,7 +13,7 @@ single-worker MCTS or the historical `stacking-planner` application.
 
 The [raw results](benchmarks/excavator-mcts-pmbs.json) include all 12 measured
 trials, preparation statistics, configuration/source hashes, input-state hashes,
-and computed summaries. The [benchmark harness](../tests/benchmark_excavator_mcts.py)
+and computed summaries. The [benchmark harness](../benchmarks/benchmark_excavator_mcts.py)
 runs each trial without hardware execution.
 
 ## Results: 40 completed iterations
@@ -125,17 +125,17 @@ available. Generate the saved states once, then run each trial in a separate
 process without concurrent benchmarks:
 
 ```sh
-python tests/benchmark_excavator_mcts.py \
+python benchmarks/benchmark_excavator_mcts.py \
   --output /tmp/excavator-mcts-repeat \
   --baseline-ref bb49465cbea3a1932d14acbdb3f2ddfa0539f42f \
   --prepare --placements 10
 
-python tests/benchmark_excavator_mcts.py \
+python benchmarks/benchmark_excavator_mcts.py \
   --output /tmp/excavator-mcts-repeat \
   --baseline-ref bb49465cbea3a1932d14acbdb3f2ddfa0539f42f \
   --case 10 --seed 0 --mode previous --iterations 40 --seconds 240
 
-python tests/benchmark_excavator_mcts.py \
+python benchmarks/benchmark_excavator_mcts.py \
   --output /tmp/excavator-mcts-repeat \
   --case 10 --seed 0 --mode pmbs --iterations 40 --seconds 240
 ```

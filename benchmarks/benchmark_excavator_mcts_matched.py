@@ -21,7 +21,7 @@ import sys
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-BENCHMARK = ROOT / "tests/benchmark_excavator_cuda_mcts.py"
+BENCHMARK = Path(__file__).with_name("benchmark_excavator_cuda_mcts.py")
 for directory in ("packages/stacking-common/src", "apps/excavator/src"):
     sys.path.insert(0, str(ROOT / directory))
 

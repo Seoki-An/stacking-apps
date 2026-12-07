@@ -57,7 +57,7 @@ Use the source/native hashes and checkpoint identified in [the raw profiling dat
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 QT_QPA_PLATFORM=offscreen \
-  python tests/profile_excavator_cuda_mcts.py \
+  python benchmarks/profile_excavator_cuda_mcts.py \
   --profile-output /tmp/cuda-stages.json \
   --backend cuda --seed 0 --evaluation-batch-size 128 --cuda-batch-size 128 \
   --state /tmp/excavator-cuda-mcts-benchmark-20261002/state9.pkl \

@@ -93,17 +93,17 @@ end-to-end savings.
 CPU search profile, using a new output directory:
 
 ```sh
-python tests/profile_excavator_mcts.py --output /tmp/scoremap-profile
+python benchmarks/profile_excavator_mcts.py --output /tmp/scoremap-profile
 ```
 
 GPU comparison, with optional CUDA-enabled PyTorch installed and device access:
 
 ```sh
-OPENBLAS_NUM_THREADS=1 python tests/benchmark_gpu_containment.py \
+OPENBLAS_NUM_THREADS=1 python benchmarks/benchmark_gpu_containment.py \
   --output /tmp/gpu-containment.json
 ```
 
-The [GPU harness](../tests/benchmark_gpu_containment.py) is independent of the
+The [GPU harness](../benchmarks/benchmark_gpu_containment.py) is independent of the
 production backend. [Raw GPU measurements](benchmarks/excavator-gpu-containment.json)
 include every timing repetition, exact-equality checks, memory use, and input
 and benchmark hashes. These measurements use one machine and recorded scene

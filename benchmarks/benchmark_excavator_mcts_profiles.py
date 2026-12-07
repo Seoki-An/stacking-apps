@@ -1,7 +1,7 @@
 """Compare current CPU/CUDA profiles on identical saved placement states.
 
 Example:
-  python tests/benchmark_excavator_mcts_profiles.py \\
+  python benchmarks/benchmark_excavator_mcts_profiles.py \\
     --run .stacks/excavator_plan10_gpu.stack --placed 10 15 20 \\
     --output .stacks/benchmarks/excavator-profiles
 

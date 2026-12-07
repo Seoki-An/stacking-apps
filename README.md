@@ -11,6 +11,8 @@ native motion planning using the commissioned VDK23/stone-grab models.
 packages/stacking-common   reusable planning, search, processing, and rendering
 apps/tabletop              UR5e/SR-gripper, Femto, ROS, and execution integration
 apps/excavator             VDK23/stone-grab offline MCTS and motion planning
+benchmarks                 performance benchmarks and profilers
+tests                      automated tests and fixtures
 ```
 
 `stacking-core` remains the native source of truth for bodies, scenes,
@@ -75,7 +77,10 @@ Native search-only timings are recorded in the
 [excavator PMBS benchmark](docs/excavator-mcts-pmbs-benchmark.md).
 For a CPU/GPU comparison with shared batch sizes and no search time budget,
 see the [matched throughput benchmark](docs/mcts-cpu-gpu-matched-benchmark.md).
-Its preparation command writes inputs without running searches.
+Run the scripts in [benchmarks/](benchmarks/) from the repository root. The
+matched-benchmark preparation command writes inputs without running searches.
+Published results live in [docs/benchmarks/](docs/benchmarks/), and local runs
+can be saved under `.stacks/benchmarks/`.
 
 Open its offline Operations Console with `stacking-excavator-operations .`
 or `stacking-excavator-operations . --run /path/to/run.stack`.

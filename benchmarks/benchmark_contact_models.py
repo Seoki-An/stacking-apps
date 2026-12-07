@@ -6,7 +6,7 @@ Measures candidate evaluation, not a complete MCTS search.
 
 Example::
 
-    python tests/benchmark_contact_models.py --stacks .stacks/run.stack \
+    python benchmarks/benchmark_contact_models.py --stacks .stacks/run.stack \
       --output /tmp/contact-models.json
 
 Use ``--patch-eps 1e-4 1e-5`` to compare patch sizes with the 6D model.

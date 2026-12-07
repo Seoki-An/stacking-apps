@@ -124,6 +124,6 @@ Raw artifacts are in `/tmp/mcts-native-tuning-20261029/`:
 - `final-tests.log`, `installed-bindings-tests.log`,
   `installed-backend-tests.log`, and `install.log`: validation and rebuild logs.
 
-The reusable profiler is `tests/profile_mcts_simulation_kernels.py`; its new
+The reusable profiler is `benchmarks/profile_mcts_simulation_kernels.py`; its new
 `--capture-policy largest` option provides deterministic batch selection for
 future cross-build comparisons. The default remains `slowest` for attribution.

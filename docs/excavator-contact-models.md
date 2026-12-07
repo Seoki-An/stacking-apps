@@ -149,10 +149,10 @@ diagnostics, and hashes. Detailed local reports are
 verified unchanged. Reproduce with:
 
 ```bash
-python tests/benchmark_contact_models.py \
+python benchmarks/benchmark_contact_models.py \
   --stacks .stacks/excavator_plan1.stack .stacks/excavator_plan2.stack \
   --patch-eps 1e-4 1e-5 --output /tmp/contact-patch-eps.json
-python tests/benchmark_contact_models.py \
+python benchmarks/benchmark_contact_models.py \
   --stacks .stacks/excavator_plan3.stack --steps 32 33 \
   --fidelities long --repeats 1 --patch-eps 1e-4 1e-5 \
   --output /tmp/contact-patch-eps-late.json
@@ -170,7 +170,7 @@ For a clean installation, rebuild using the core's supported installation:
 
 ```bash
 STACKING_CORE_ENABLE_CUDA=ON python -m pip install -e ../stacking-core/python
-python tests/benchmark_contact_models.py \
+python benchmarks/benchmark_contact_models.py \
   --stacks .stacks/excavator_plan1.stack .stacks/excavator_plan2.stack \
   --output /tmp/contact-models.json
 ```

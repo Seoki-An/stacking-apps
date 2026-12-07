@@ -6,7 +6,7 @@ the same commissioned convex-component meshes, identity object poses, a
 128-by-128 output, and 20 timed repetitions after one warm-up call.
 
 ```shell
-python apps/tabletop/scripts/benchmark_heightmap.py \
+python benchmarks/benchmark_heightmap.py \
   --repository . \
   --model-directory /path/to/commissioned/objects \
   --object-ids 1 2 3 4 5 6 7 8 9 10 \

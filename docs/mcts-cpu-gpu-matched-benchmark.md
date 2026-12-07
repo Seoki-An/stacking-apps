@@ -63,7 +63,7 @@ one unlabeled average.
 Run from the repository root using the project Python (3.12):
 
 ```bash
-python tests/benchmark_excavator_mcts_matched.py prepare \
+python benchmarks/benchmark_excavator_mcts_matched.py prepare \
   --output .stacks/benchmarks/cpu-gpu-matched-20261111 \
   --batch-sizes 32 --iterations 4096 --seeds 0 1 2 \
   --scene placed10=.stacks/RSS_visualization/fixed-failure-mu04/default.stack:10 \
@@ -90,7 +90,7 @@ instead of mixing revisions. Prepare again after changing source or settings.
 Only the explicit `run` subcommand launches benchmarks:
 
 ```bash
-python tests/benchmark_excavator_mcts_matched.py run \
+python benchmarks/benchmark_excavator_mcts_matched.py run \
   --output .stacks/benchmarks/cpu-gpu-matched-20261111
 ```
 
@@ -105,6 +105,6 @@ paired source/native/input/physical-profile equality and absence of time budgets
 The summary can be regenerated without computation:
 
 ```bash
-python tests/benchmark_excavator_mcts_matched.py summarize \
+python benchmarks/benchmark_excavator_mcts_matched.py summarize \
   --output .stacks/benchmarks/cpu-gpu-matched-20261111
 ```

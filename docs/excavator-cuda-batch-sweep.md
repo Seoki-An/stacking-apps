@@ -105,12 +105,12 @@ Use the source/native hashes and profiles in the data file. The checkpoint pickl
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 QT_QPA_PLATFORM=offscreen \
-  python tests/benchmark_excavator_cuda_mcts.py \
+  python benchmarks/benchmark_excavator_cuda_mcts.py \
   --backend cuda --seed 0 --evaluation-batch-size 32 --cuda-batch-size 32 \
   --root-candidates 128 --output /tmp/empty128-batch32-seed0.json
 
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 QT_QPA_PLATFORM=offscreen \
-  python tests/benchmark_excavator_cuda_mcts.py \
+  python benchmarks/benchmark_excavator_cuda_mcts.py \
   --backend cuda --seed 0 --evaluation-batch-size 32 --cuda-batch-size 32 \
   --state /tmp/excavator-cuda-mcts-benchmark-20261002/state9.pkl \
   --output /tmp/placed9-batch32-seed0.json

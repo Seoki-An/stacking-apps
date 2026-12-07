@@ -263,7 +263,7 @@ when rerun in the same output directory.
 Compare final full-inventory benchmark structures from committed checkpoints:
 
 ```bash
-MPLCONFIGDIR=/tmp/stacking-paper-mpl python tests/benchmark_structure_paper_figure.py \
+MPLCONFIGDIR=/tmp/stacking-paper-mpl python benchmarks/benchmark_structure_paper_figure.py \
     --benchmark .stacks/benchmarks/one-sided-wall-height23-20261101 \
     --seed 6 --output .analysis/seed6-wall-comparison
 ```

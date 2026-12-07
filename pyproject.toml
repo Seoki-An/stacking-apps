@@ -1,6 +1,7 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [
+  "benchmarks",
   "packages/stacking-common/src",
   "apps/tabletop/src",
   "apps/excavator/src",

@@ -1,6 +1,6 @@
 """Time the surface reward on saved excavator states (no simulation).
 
-Example: OPENBLAS_NUM_THREADS=1 python tests/benchmark_surface_flatness.py \
+Example: OPENBLAS_NUM_THREADS=1 python benchmarks/benchmark_surface_flatness.py \
     --scene .stacks/run.stack:4 --scene .stacks/run.stack:30
 
 Uses the current excavator assets/target/reward profile. Perturbed poses are

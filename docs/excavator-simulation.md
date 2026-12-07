@@ -255,7 +255,7 @@ current configuration for a fresh run. Force disturbances test dynamic
 stability under a sustained load, not placement-pose uncertainty or robot/gripper
 insertion feasibility; the latter remains a motion-planning responsibility.
 
-Replay saved candidates with `tests/benchmark_place_force_disturbance.py
+Replay saved candidates with `benchmarks/benchmark_place_force_disturbance.py
 --stack PATH --steps 1 3 4 --repeats 3 --output /tmp/force.json`. The comparison
 with nominal validation alone measures candidate overhead, not full-MCTS speed.
 

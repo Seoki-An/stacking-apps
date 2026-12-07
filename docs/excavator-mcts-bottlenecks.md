@@ -136,16 +136,16 @@ These commands profile the current checkout. The original measurements above
 precede the production optimization; their source hashes are in the raw data.
 
 ```sh
-python tests/profile_excavator_mcts.py --output /tmp/mcts-profile-default
-OPENBLAS_NUM_THREADS=1 python tests/profile_excavator_mcts.py \
+python benchmarks/profile_excavator_mcts.py --output /tmp/mcts-profile-default
+OPENBLAS_NUM_THREADS=1 python benchmarks/profile_excavator_mcts.py \
   --output /tmp/mcts-profile-blas1
-OPENBLAS_NUM_THREADS=1 python tests/profile_excavator_mcts.py \
+OPENBLAS_NUM_THREADS=1 python benchmarks/profile_excavator_mcts.py \
   --cache-prior --output /tmp/mcts-profile-cache
-OPENBLAS_NUM_THREADS=1 python tests/profile_excavator_mcts.py \
+OPENBLAS_NUM_THREADS=1 python benchmarks/profile_excavator_mcts.py \
   --cache-prior --crop-prior --output /tmp/mcts-profile-crop
 ```
 
-The [profiling harness](../tests/profile_excavator_mcts.py) records worker-aware
+The [profiling harness](../benchmarks/profile_excavator_mcts.py) records worker-aware
 timers, thread CPU time, CEM statistics, selected poses, and cached containment
 references. `--cprofile` optionally records the main Python thread, with
 additional profiling overhead; it was not used for these measurements.

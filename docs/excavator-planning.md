@@ -671,7 +671,7 @@ Reproduce a controlled run with the frozen YAML stored in the JSON report:
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
-python tests/benchmark_excavator_cuda_mcts.py \
+python benchmarks/benchmark_excavator_cuda_mcts.py \
   --config /tmp/frozen-mcts.yml --backend cuda --seed 0 --iterations 120 \
   --evaluation-batch-size 128 --cuda-batch-size 256 \
   --state /tmp/state9.pkl --output /tmp/cuda-search.json
@@ -679,7 +679,7 @@ python tests/benchmark_excavator_cuda_mcts.py \
 
 The state pickle must be a trusted local export matching the report's state
 hash. For CPU use `--backend cpu --evaluation-batch-size 32` and omit
-`--cuda-batch-size`. `tests/profile_excavator_cuda_mcts.py` accepts the same
+`--cuda-batch-size`. `benchmarks/profile_excavator_cuda_mcts.py` accepts the same
 arguments plus `--profile-output`; it now supports either backend. Profiled
 runs are excluded from the throughput summary.
 
@@ -736,7 +736,7 @@ to 3.04 nodes/s. These measurements predate the floor score-map optimization bel
 establish a general speedup over CPU MCTS.
 
 Use `--workers 1`, `4`, `8`, or `12` in
-`tests/benchmark_excavator_cuda_mcts.py` to reproduce the worker ablation. The
+`benchmarks/benchmark_excavator_cuda_mcts.py` to reproduce the worker ablation. The
 benchmark records `result_processing_batches` separately from CUDA physics
 calls. Threaded profiler substage totals overlap across workers; use
 `reward_observation_batch_wall` for elapsed result-processing time.
@@ -1103,7 +1103,7 @@ history and selected candidate. All five runs complete without timeout.
 Reproduce the controlled runs with:
 
 ```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python tests/benchmark_excavator_cuda_mcts.py \
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python benchmarks/benchmark_excavator_cuda_mcts.py \
   --backend cuda --config apps/excavator/config/mcts_cuda.yml --seed 0 \
   --state /path/to/trusted/state9.pkl --evaluation-batch-size 128 \
   --cuda-batch-size 128 --placement-batch-size 32 --output /tmp/pipeline.json

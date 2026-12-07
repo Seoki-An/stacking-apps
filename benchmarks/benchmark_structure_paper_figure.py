@@ -1,6 +1,6 @@
 """Compare final full-inventory MCTS/greedy structures as vector PDF/SVG.
 
-    MPLCONFIGDIR=/tmp/stacking-paper-mpl python tests/benchmark_structure_paper_figure.py \
+    MPLCONFIGDIR=/tmp/stacking-paper-mpl python benchmarks/benchmark_structure_paper_figure.py \
         --benchmark .stacks/benchmarks/one-sided-wall-height23-20261101 \
         --seed 6 --output .analysis/seed6-wall-comparison
 

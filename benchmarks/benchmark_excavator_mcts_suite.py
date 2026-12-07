@@ -9,7 +9,7 @@ BLAS/OpenMP thread. Arguments after -- go to that benchmark. Nothing is
 overwritten.
 
 Example:
-  python tests/benchmark_excavator_mcts_suite.py --output /tmp/suite \\
+  python benchmarks/benchmark_excavator_mcts_suite.py --output /tmp/suite \\
     --scene early=.stacks/run.stack:4 --scene late=.stacks/run.stack:21 \\
     --seeds 0 1 2 -- --backend cuda --config apps/excavator/config/mcts_cuda.yml
 """

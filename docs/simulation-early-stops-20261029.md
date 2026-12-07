@@ -126,12 +126,12 @@ Replay the candidate benchmark with the installed CUDA build:
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
-python tests/benchmark_simulation_early_stops.py \
+python benchmarks/benchmark_simulation_early_stops.py \
   --stack .stacks/simple_mcts_test7.stack --steps 10 20 30 40 \
   --repeats 3 --output /tmp/simulation-early-stops/replay.json
 ```
 
-For fixed-iteration MCTS, `tests/benchmark_excavator_cuda_mcts.py` accepts
+For fixed-iteration MCTS, `benchmarks/benchmark_excavator_cuda_mcts.py` accepts
 `--early-stops none|excursion|quiet|both`; it records full and accepted-tree
 fingerprints, per-stage native timings, integrated steps, and termination
 statuses. Use the same state, seed, configuration, and native binary for each

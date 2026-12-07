@@ -1,7 +1,7 @@
 """Profile CPU or CUDA search stages during the existing MCTS benchmark.
 
 Example (all remaining arguments go to benchmark_excavator_cuda_mcts.py):
-  python tests/profile_excavator_cuda_mcts.py --profile-output /tmp/stages.json \
+  python benchmarks/profile_excavator_cuda_mcts.py --profile-output /tmp/stages.json \
     --backend cuda --seed 0 --evaluation-batch-size 128 --cuda-batch-size 128 \
     --state /tmp/state9.pkl --output /tmp/search.json
 
