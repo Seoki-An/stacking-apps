@@ -78,7 +78,7 @@ def main():
         recorded_target=ctx.profiles['inventory_profile'])
     inventory=app.load_inventory(cp.state.object_ids,cp.pick_scene.object_poses)
     profile=simulation_profile(ctx.profiles['simulation_profile'])
-    stability=PlaceStabilityConfig(**dict(ctx.profiles['environment_profile']['place_stability']))
+    stability=PlaceStabilityConfig.from_mapping(dict(ctx.profiles['environment_profile']['place_stability']))
     backend=MeasuredBackend.from_profile(inventory.models,profile,place_stability=stability)
     backend.reset(cp.state.object_ids)
     report=dict(stack=str(args.stack.resolve()),

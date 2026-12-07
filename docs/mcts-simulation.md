@@ -33,7 +33,7 @@ flowchart TD
     E -->|LONG| G[Short gate and long extension]
     F --> H{Nominal settled and valid}
     G --> H
-    H -->|Yes| I[Four velocity-disturbance trials]
+    H -->|Yes| I[Directional force-disturbance trials]
     H -->|No| J[Reject candidate]
     I --> K[Robustness gate and reward]
     K --> L[Child state and MCTS backup]
@@ -152,7 +152,7 @@ LONG 재평가는 부모 상태와 해당 action을 입력으로 settling부터 
 이전에 저장된 SHORT child snapshot을 그대로 연장하지 않는다. 새 LONG 결과가
 기존 child state와 크게 달라지면 그 아래 subtree를 비울 수 있다.
 
-## 5. Placement robustness: 속도 외란에 대한 회복 평가
+## 5. Placement robustness: 외력에 대한 회복 평가
 
 ### 5.1 시작 장면과 외란
 
@@ -163,20 +163,22 @@ Containment 및 settled-floor 같은 상위 검사는 이후에도 후보를 거
 각 trial은 nominal structural 최종 snapshot에서 독립적으로 시작한다.
 
 - 모든 돌의 자세와 static/dynamic 역할을 유지한다.
-- 남아 있는 속도를 0으로 만든 후 **새 돌에만** Gaussian 초기 속도를 준다.
-- 선속도는 world XYZ, 각속도는 body XYZ 축 기준으로 샘플링한다.
-- Dynamic support stones도 움직이며, peak excursion과 회복 여부를 함께 평가한다.
+- 남아 있는 속도를 0으로 만든 후 **새 돌의 질량중심에만** 수평 외력을 준다.
+- 외력은 world XY 평면에서 균등한 방향으로 가하고, 직접적인 토크는 가하지 않는다.
+- `contact_hops` 이내의 dynamic support stones도 움직이며, peak excursion과 회복 여부를 함께 평가한다.
 - Trial 결과는 nominal 최종 자세나 MCTS의 child scene을 덮어쓰지 않는다.
 
 $$
-v_{\mathrm{new}}^{(k)}\sim\mathcal N(0,\operatorname{diag}(\sigma_v^2)),
-\qquad
-\omega_{\mathrm{new}}^{(k)}\sim\mathcal N(0,\sigma_\omega^2 I_3).
+\theta_k=\frac{2\pi k}{N},\qquad
+F_k(t)=\begin{cases}
+\alpha m\lVert g\rVert[\cos\theta_k,\sin\theta_k,0]^T,&0\leq t<T,\\
+0,&t\geq T.
+\end{cases}
 $$
 
-현재는 위치·회전 자세를 바꾸는 pose-noise 방식 대신 이 velocity-disturbance
-방식을 사용한다. 접촉 자세는 유지하면서 release 시 잔류 속도에 대한 반응을
-평가하며, 로봇의 접근·삽입 가능성은 별도의 motion planning에서 다룬다.
+양 플랫폼은 `force_ratio` $\alpha=0.05$, `force_duration` $T=1$초를 사용한다.
+Excavator는 8방향, tabletop은 4방향이다. 외력을 제거한 뒤 회복을 관찰한다.
+초기속도 외란 방식은 제거되었으며, 로봇의 접근·삽입 가능성은 별도의 motion planning에서 다룬다.
 
 ### 5.2 Peak excursion과 reward
 

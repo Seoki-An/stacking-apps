@@ -367,26 +367,16 @@ class CudaPlacementBackend(CorePlacementBackend):
         for i, (state, action, snapshot, contacts) in enumerate(jobs):
             phase_config = disturbance_phase(self, state)
             dynamic = robustness_dynamic_entities(self, snapshot, action, contacts)
-            force_scene = None
-            for number, (linear, angular) in enumerate(config.velocity_disturbances(
-                    step=len(state.placed_object_indices) + 1,
-                    object_index=action.object_index, object_id=action.object_id)):
-                # Force probes all start from the same resting scene. Direction
-                # varies only in the phase's force; native jobs own their state.
-                if force_scene is None:
-                    scene = disturbance_scene(self, snapshot, action, linear, angular, dynamic)
-                    initial = {body.id: np.asarray(body.pose) for body in scene.bodies
-                               if body.mobility == self.core.Mobility.DYNAMIC}
-                    if config.force_ratio is not None:
-                        force_scene = scene, initial
-                else:
-                    scene, initial = force_scene
+            # All force directions share the resting scene; native jobs own their state.
+            scene = disturbance_scene(self, snapshot, dynamic)
+            initial = {body.id: np.asarray(body.pose) for body in scene.bodies
+                       if body.mobility == self.core.Mobility.DYNAMIC}
+            for number in range(config.n_noise):
                 phase = self._robustness_phase(phase_config, initial)
-                if config.force_ratio is not None:
-                    if not hasattr(phase, 'external_forces'):
-                        raise RuntimeError('rebuild stacking-core for native robustness force pulses')
-                    phase.external_forces = disturbance_forces(self, snapshot, action, number)
-                    phase.external_force_steps = disturbance_force_steps(config, phase.dt)
+                if not hasattr(phase, 'external_forces'):
+                    raise RuntimeError('rebuild stacking-core for native robustness force pulses')
+                phase.external_forces = disturbance_forces(self, snapshot, action, number)
+                phase.external_force_steps = disturbance_force_steps(config, phase.dt)
                 problems.append(self._problem(len(problems), scene, self.simulation_config, [phase]))
                 trials.append((i, number, initial, phase_config))
         # Keep every timestep, but compact-capable native builds store only

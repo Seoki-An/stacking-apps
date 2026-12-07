@@ -1,4 +1,4 @@
-"""Velocity-disturbance trials, isolation, and reward propagation."""
+"""Force-disturbance trials, isolation, and reward propagation."""
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -19,102 +19,65 @@ def pose(z=.2):
     return np.array([0., 0., z, 0., 0., 0., 1.])
 
 
-@pytest.mark.parametrize('platform,magnitude,weight', [
-    ('tabletop', [.02, .02, .02], .01),
-])
-def test_platform_profiles_cover_signed_xy_with_downward_velocity(platform, magnitude, weight):
-    config = load_environment_profile(ROOT / f'apps/{platform}/config/environment.yml').place_stability
-    assert config.active and config.n_noise == 4
-    assert config.contact_hops == 2
-    assert config.rotation_weight == weight
-    np.testing.assert_array_equal(config.linear_velocity_magnitude, magnitude)
-    actual = np.array(list(config.velocity_disturbances(step=2, object_index=1, object_id=20)))
-    vx, vy, vz = magnitude
-    np.testing.assert_allclose(actual[:, 0], [[vx, 0, -vz], [0, vy, -vz],
-                                            [-vx, 0, -vz], [0, -vy, -vz]], atol=1e-16)
-    np.testing.assert_array_equal(actual[:, 1], 0.)
-    np.testing.assert_array_equal(actual, list(config.velocity_disturbances(step=30, object_index=45, object_id=55)))
-
-
 @pytest.mark.parametrize('count', [1, 2, 3, 4, 8, 16])
-def test_direction_count_changes_resolution_without_changing_kick_speed(count):
-    config = PlaceStabilityConfig(True, count, linear_velocity_magnitude=(.1, .1, .05))
-    trials = np.array(list(config.velocity_disturbances(step=1, object_index=0, object_id=1)))
-    assert len(trials) == count
-    np.testing.assert_allclose(np.linalg.norm(trials[:, 0, :2], axis=1), .1)
-    np.testing.assert_array_equal(trials[:, 0, 2], -.05)
-    np.testing.assert_array_equal(trials[:, 1], 0.)
+def test_force_directions_preserve_magnitude_and_cover_circle(count):
+    from stacking_common.environment.robustness import disturbance_forces
+    config = PlaceStabilityConfig(True, count, force_ratio=.05, force_duration=.04)
+    backend = NS(place_stability=config, scene_builder=NS(entity_id=lambda _: 1),
+                 simulation_config=NS(gravity=np.array([0., 0., -10.])))
+    snapshot = NS(bodies=[NS(id=1, model=NS(mass=2.))])
+    forces = np.array([disturbance_forces(backend, snapshot, NS(object_index=0), k)[1]
+                       for k in range(count)])
+    np.testing.assert_allclose(np.linalg.norm(forces, axis=1), 1.)
+    np.testing.assert_array_equal(forces[:, 2], 0.)
     if count > 1:
-        np.testing.assert_allclose(trials[:, 0, :2].sum(axis=0), 0., atol=1e-15)
+        np.testing.assert_allclose(forces.sum(axis=0), 0., atol=1e-15)
     if count % 2 == 0:
-        np.testing.assert_allclose(trials[count // 2:, 0, :2], -trials[:count // 2, 0, :2], atol=1e-15)
-    assert not list(replace(config, enabled=False).velocity_disturbances(step=1, object_index=0, object_id=1))
-    assert not list(replace(config, n_noise=0).velocity_disturbances(step=1, object_index=0, object_id=1))
-
-
-def test_saved_gaussian_profile_retains_original_draws():
-    config = PlaceStabilityConfig.from_mapping(dict(enabled=True, n_noise=4,
-        linear_velocity_std=[.1, .1, .05], angular_velocity_std_deg=5., seed=0))
-    rng = np.random.default_rng(1009 * 2 + 6361 + 9176 * 20)
-    for linear, angular in config.velocity_disturbances(step=2, object_index=1, object_id=20):
-        np.testing.assert_array_equal(linear, rng.normal(0., [.1, .1, .05], size=3))
-        np.testing.assert_array_equal(angular, rng.normal(0., np.deg2rad(5.), size=3))
-
-
-def test_directional_profile_roundtrip_preserves_sampling():
-    from dataclasses import asdict
-    config = PlaceStabilityConfig(True, 8, linear_velocity_magnitude=(.1, .1, .05))
-    restored = PlaceStabilityConfig.from_mapping(asdict(config))
-    assert restored == config
-    np.testing.assert_array_equal(list(config.velocity_disturbances(step=1, object_index=0, object_id=1)),
-                                  list(restored.velocity_disturbances(step=2, object_index=1, object_id=2)))
+        np.testing.assert_allclose(forces[count // 2:], -forces[:count // 2], atol=1e-15)
 
 
 @pytest.mark.parametrize('changes', [dict(reject_failed_trials='true'), dict(enabled='true'),
-    dict(n_noise=-1), dict(n_noise=1.2), dict(seed=-1), dict(linear_velocity_std=[1, 2]),
-    dict(linear_velocity_std=[0, -1, 0]), dict(angular_velocity_std_deg=np.inf),
-    dict(rotation_weight=-1), dict(fail_displacement=-1),
-    dict(linear_velocity_magnitude=[1, 2]), dict(linear_velocity_magnitude=[1, -1, 0]),
-    dict(linear_velocity_magnitude=[1, np.inf, 0]),
-    dict(linear_velocity_magnitude=[1, 1, 0], linear_velocity_std=[1, 1, 1]),
-    dict(linear_velocity_magnitude=[1, 1, 0], angular_velocity_std_deg=5.),
-    dict(force_ratio=-1), dict(force_ratio=np.inf), dict(force_ratio=True),
-    dict(force_duration=0), dict(force_duration=np.nan),
-    dict(force_ratio=.05, linear_velocity_magnitude=[0, 0, 0]),
-    dict(force_ratio=.05, linear_velocity_std=[.1, 0, 0]),
-    dict(force_ratio=.05, angular_velocity_std_deg=1), dict(contact_hops=-1), dict(contact_hops=True), dict(contact_hops=1.5), dict(contact_hops="2")])
+    dict(n_noise=-1), dict(n_noise=1.2), dict(rotation_weight=-1), dict(fail_displacement=-1),
+    dict(force_ratio=-1), dict(force_ratio=np.inf), dict(force_ratio=True), dict(force_ratio=None),
+    dict(force_duration=0), dict(force_duration=np.nan), dict(contact_hops=-1),
+    dict(contact_hops=True), dict(contact_hops=1.5), dict(contact_hops="2")])
 def test_invalid_settings_are_rejected(changes):
     with pytest.raises(ValueError):
         PlaceStabilityConfig(**changes)
 
 
-def test_pose_noise_config_cannot_be_silently_reinterpreted_as_velocity():
-    with pytest.raises(ValueError, match='pose-noise'):
-        PlaceStabilityConfig.from_mapping(dict(position_std=[.02] * 3))
+@pytest.mark.parametrize('legacy', [dict(position_std=[.02] * 3),
+    dict(linear_velocity_std=[.1, .1, .05], angular_velocity_std_deg=5., seed=0),
+    dict(linear_velocity_magnitude=[.02, .02, .02]),
+    dict(force_ratio=.05, linear_velocity_magnitude=[.02, .02, .02])])
+def test_removed_disturbances_are_not_silently_reinterpreted(legacy):
+    with pytest.raises(ValueError, match='obsolete'):
+        PlaceStabilityConfig.from_mapping(dict(enabled=True, n_noise=4, **legacy))
 
 
-def test_signed_disturbances_include_every_direction():
-    config = PlaceStabilityConfig(True, 128, (.05, .05, .05), 5.)
-    trials = np.array(list(config.velocity_disturbances(step=7, object_index=1, object_id=2)))
-    assert np.all(np.any(trials < 0., axis=0))
-    assert np.all(np.any(trials > 0., axis=0))
-    zero = PlaceStabilityConfig(True, 2)
-    np.testing.assert_array_equal(list(zero.velocity_disturbances(step=1, object_index=0, object_id=1)), 0.)
+def test_saved_force_profile_ignores_unused_legacy_velocity_defaults():
+    from dataclasses import asdict
+    config = PlaceStabilityConfig(True, 8, force_ratio=.05, force_duration=.04)
+    saved = dict(asdict(config), linear_velocity_std=[0., 0., 0.],
+                 angular_velocity_std_deg=0., linear_velocity_magnitude=None, seed=4)
+    assert PlaceStabilityConfig.from_mapping(saved) == config
+    assert PlaceStabilityConfig.from_mapping(asdict(config)) == config
+    assert not hasattr(config, 'velocity_disturbances')
 
 
 @pytest.mark.parametrize('failed_trial', [False, True])
 def test_worst_trial_preserves_nominal_snapshot_and_state(monkeypatch, failed_trial):
     import stacking_common.environment.robustness as module
-    backend = NS(place_stability=PlaceStabilityConfig(True, 3, (.05, .05, .05), 5.))
+    backend = NS(place_stability=PlaceStabilityConfig(True, 3, force_ratio=.05, force_duration=.04))
     state = State([10], [], {}, [], [])
     action = Action(0, pose(.3), pose(.4), object_id=10)
     snapshot = NS(bodies=[])
     backend.core = NS(Mobility=NS(DYNAMIC="dynamic"))
     calls = []
-    def simulate(b, s, a, nominal, linear, angular, dynamic, trial):
+    def simulate(b, s, a, nominal, dynamic, trial):
         assert dynamic == set()
         assert b is backend and s is state and a is action and nominal is snapshot
-        calls.append((linear, angular))
+        calls.append(trial)
         if failed_trial and len(calls) == 2:
             return np.inf, 'nonfinite_simulation'
         return .01 * len(calls), None
@@ -140,7 +103,7 @@ def make_backend(config):
 
 def test_native_trial_result_reaches_reward_and_does_not_move_main_scene():
     config = PlaceStabilityConfig(True, 4, rotation_weight=.01,
-                                  linear_velocity_magnitude=(.001, .001, .001))
+                                  force_ratio=.05, force_duration=.04)
     backend = make_backend(config)
     transition = SimulationTransition([10], backend)
     transition.reset()
@@ -164,7 +127,7 @@ def test_native_trial_result_reaches_reward_and_does_not_move_main_scene():
 
 def test_trial_scene_preserves_poses_roles_and_resets_residual_motion():
     from stacking_common.environment.robustness import disturbance_scene
-    backend = make_backend(PlaceStabilityConfig(True, 2))
+    backend = make_backend(PlaceStabilityConfig(True, 2, force_duration=.04))
     core = backend.core
     model = backend.models[10]
     backend.reset([10])
@@ -176,19 +139,18 @@ def test_trial_scene_preserves_poses_roles_and_resets_residual_motion():
                             (3, core.Mobility.STATIC)]]
     snapshot = core.SceneSnapshot(0, bodies)
     action = Action(0, pose(), pose(), object_id=10)
-    v, w = np.array([.1, -.2, -.1]), np.array([.2, -.1, .3])
-    scene = disturbance_scene(backend, snapshot, action, v, w)
+    scene = disturbance_scene(backend, snapshot)
     for before, after in zip(snapshot.bodies, scene.bodies):
         np.testing.assert_array_equal(after.pose, before.pose)
         assert after.mobility == before.mobility
-        np.testing.assert_array_equal(after.linear, v if before.id == 1 else np.zeros(3))
-        np.testing.assert_array_equal(after.angular, w if before.id == 1 else np.zeros(3))
+        np.testing.assert_array_equal(after.linear, np.zeros(3))
+        np.testing.assert_array_equal(after.angular, np.zeros(3))
         np.testing.assert_array_equal(before.linear, np.ones(3))
 
 
 def test_hard_reject_reaches_transition_even_when_reward_would_clip(monkeypatch):
     import stacking_common.environment.core_backend as module
-    backend = make_backend(PlaceStabilityConfig(True, 2, fail_displacement=.01))
+    backend = make_backend(PlaceStabilityConfig(True, 2, fail_displacement=.01, force_duration=.04))
     monkeypatch.setattr(module, 'evaluate_place_stability', lambda *a: (np.inf, [np.inf], ['nonfinite_simulation']))
     transition = SimulationTransition([10], backend)
     transition.reset()
@@ -210,8 +172,10 @@ def test_search_backend_receives_robustness_for_both_fidelities(monkeypatch, pla
         calls.append((profile, kwargs['place_stability']))
         return 'backend'
     monkeypatch.setattr(CorePlacementBackend, 'from_profile', staticmethod(build))
+    monkeypatch.setattr('stacking_common.workflows.search.VoxelOverlapEvaluator',
+                        lambda *args, **kwargs: NS())
     for fidelity in (EvaluationFidelity.SHORT, EvaluationFidelity.LONG):
-        assert application.build_core_backend(NS(models={}), fidelity) == 'backend'
+        assert application.build_core_backend(NS(models={}, target=NS()), fidelity) == 'backend'
     assert calls[0][0] is application.simulation_profile
     assert calls[1][0] is application.simulation_profile
     assert all(config is application.environment_profile.place_stability for _, config in calls)
@@ -231,7 +195,7 @@ def test_trial_outcome_rejection_and_diagnostics(monkeypatch, reason, reject):
     import stacking_common.environment.core_backend as module
     backend = make_backend(PlaceStabilityConfig(
         True, 3, reject_failed_trials=reject,
-    ))
+    force_duration=.04))
     # A finite, small score must not hide a failure in the middle trial.
     monkeypatch.setattr(module, 'evaluate_place_stability', lambda *a: (
         .001, [.001, .001, .001], [None, reason, None],
@@ -250,7 +214,7 @@ def test_trial_outcome_rejection_and_diagnostics(monkeypatch, reason, reject):
 
 
 def test_trial_filter_and_displacement_limit_are_independent():
-    config = PlaceStabilityConfig(True, 2, reject_failed_trials=True)
+    config = PlaceStabilityConfig(True, 2, reject_failed_trials=True, force_duration=.04)
     assert not config.failed(.4, [None, None])
     assert config.failed(np.inf, [None, None])
     assert replace(config, fail_displacement=.1).failed(.4, [None, None])
@@ -261,7 +225,7 @@ def test_trial_filter_and_displacement_limit_are_independent():
 @pytest.mark.parametrize('physical_reason,settled', [('target_motion_limit', True), (None, False)])
 def test_nominal_failure_skips_disturbance_trials(monkeypatch, physical_reason, settled):
     import stacking_common.environment.core_backend as module
-    backend = make_backend(PlaceStabilityConfig(True, 2))
+    backend = make_backend(PlaceStabilityConfig(True, 2, force_duration=.04))
     backend.reset([10])
     original = backend._simulate_structural
     def structural(*args):
@@ -289,7 +253,7 @@ def test_excavator_profile_preserves_strict_recovery_and_hard_guards():
 
 def test_robustness_receives_final_structural_snapshot(monkeypatch):
     import stacking_common.environment.core_backend as module
-    backend = make_backend(PlaceStabilityConfig(True, 2))
+    backend = make_backend(PlaceStabilityConfig(True, 2, force_duration=.04))
     backend.reset([10])
     original = backend._simulate_structural
     snapshots = []
@@ -306,7 +270,7 @@ def test_robustness_receives_final_structural_snapshot(monkeypatch):
     monkeypatch.setattr(module, 'evaluate_place_stability', evaluate)
     result = backend.place(State([10], [], {}, [], []), Action(0, pose(), pose(), object_id=10))
     assert result.diagnostics['place_robustness_evaluated']
-    assert result.diagnostics['place_robustness_model'] == 'velocity_disturbance'
+    assert result.diagnostics['place_robustness_model'] == 'force_disturbance'
 
 
 @pytest.mark.parametrize('hops,expected', [
@@ -315,7 +279,7 @@ def test_robustness_receives_final_structural_snapshot(monkeypatch):
 ])
 def test_contact_neighborhood_excludes_ground_and_disconnected_stones(hops, expected):
     from stacking_common.environment.robustness import robustness_dynamic_entities
-    backend = NS(place_stability=PlaceStabilityConfig(contact_hops=hops),
+    backend = NS(place_stability=PlaceStabilityConfig(contact_hops=hops, force_duration=.04),
                  core=NS(Mobility=NS(DYNAMIC='dynamic')),
                  scene_builder=NS(entity_id=lambda index: index + 1))
     scene = NS(bodies=[NS(id=i, mobility='dynamic' if i else 'static') for i in range(6)])
@@ -334,7 +298,7 @@ def test_old_robustness_profiles_preserve_full_scene_mobility():
 
 def test_local_trial_freezes_only_distant_stones_without_changing_nominal_scene():
     from stacking_common.environment.robustness import disturbance_scene, robustness_dynamic_entities
-    backend = make_backend(PlaceStabilityConfig(True, 2, contact_hops=2))
+    backend = make_backend(PlaceStabilityConfig(True, 2, contact_hops=2, force_duration=.04))
     backend.reset([10])
     core = backend.core
     snapshot = core.SceneSnapshot(0, [core.BodyInstance(i, backend.models[10], pose(i * .2),
@@ -344,32 +308,31 @@ def test_local_trial_freezes_only_distant_stones_without_changing_nominal_scene(
     action = Action(0, pose(), pose(), object_id=10)
     dynamic = robustness_dynamic_entities(backend, snapshot, action, contacts)
     assert dynamic == {1, 2, 3}
-    v, w = np.array([.1, -.2, .3]), np.array([-.3, .2, .1])
-    scene = disturbance_scene(backend, snapshot, action, v, w, dynamic)
+    scene = disturbance_scene(backend, snapshot, dynamic)
     for before, after in zip(snapshot.bodies, scene.bodies):
         assert after.mobility == (core.Mobility.DYNAMIC if before.id in dynamic else core.Mobility.STATIC)
         assert before.mobility == (core.Mobility.DYNAMIC if before.id else core.Mobility.STATIC)
         np.testing.assert_array_equal(before.pose, after.pose)
         np.testing.assert_array_equal(before.linear, np.ones(3))
-        np.testing.assert_array_equal(after.linear, v if before.id == 1 else np.zeros(3))
-        np.testing.assert_array_equal(after.angular, w if before.id == 1 else np.zeros(3))
+        np.testing.assert_array_equal(after.linear, np.zeros(3))
+        np.testing.assert_array_equal(after.angular, np.zeros(3))
 
 
-def test_excavator_profile_uses_eight_weight_normalized_force_probes():
+@pytest.mark.parametrize('platform,count,hops', [('excavator', 8, None), ('tabletop', 4, 2)])
+def test_platform_profile_uses_weight_normalized_force_probes(platform, count, hops):
     from stacking_common.environment.robustness import disturbance_forces
-    config = load_environment_profile(ROOT / 'apps/excavator/config/environment.yml').place_stability
-    assert config.active and config.n_noise == 8 and config.contact_hops is None
+    config = load_environment_profile(ROOT / f'apps/{platform}/config/environment.yml').place_stability
+    assert config.active and config.n_noise == count and config.contact_hops == hops
     assert config.force_ratio == .05 and config.force_duration == 1.
     backend = make_backend(config)
     backend.reset([10])
     source = State([10], [], {}, [], [])
     action = Action(0, pose(), pose(), object_id=10)
     snapshot = backend._scene(source, action, [0], {0})
-    forces = np.array([disturbance_forces(backend, snapshot, action, n)[1] for n in range(8)])
+    forces = np.array([disturbance_forces(backend, snapshot, action, n)[1] for n in range(count)])
     np.testing.assert_allclose(np.linalg.norm(forces, axis=1), .05 * 9.81)
     np.testing.assert_array_equal(forces[:, 2], 0.)
-    np.testing.assert_allclose(forces[4:], -forces[:4], atol=1e-15)
-    np.testing.assert_array_equal(list(config.velocity_disturbances(step=1, object_index=0, object_id=10)), 0.)
+    np.testing.assert_allclose(forces[count // 2:], -forces[:count // 2], atol=1e-15)
     from dataclasses import asdict
     assert PlaceStabilityConfig.from_mapping(asdict(config)) == config
     backend.close()

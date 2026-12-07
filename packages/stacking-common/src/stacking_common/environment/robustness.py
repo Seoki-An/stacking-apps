@@ -1,4 +1,4 @@
-"""Placement robustness under velocity kicks or sustained COM forces."""
+"""Placement robustness under sustained horizontal COM forces."""
 
 from dataclasses import dataclass, replace
 from collections.abc import Mapping
@@ -10,20 +10,14 @@ import numpy as np
 class PlaceStabilityConfig:
     enabled: bool = False
     n_noise: int = 0
-    linear_velocity_std: tuple[float, float, float] = (0.0, 0.0, 0.0)
-    angular_velocity_std_deg: float = 0.0
     rotation_weight: float = 0.0
     fail_displacement: float | None = None
-    seed: int = 0
     reject_failed_trials: bool = False
     settling_position_tolerance: float = 0.0
     settling_rotation_tolerance_deg: float = 0.0
     contact_hops: int | None = None
-    # Fixed world XYZ amplitudes. None preserves historical Gaussian profiles.
-    linear_velocity_magnitude: tuple[float, float, float] | None = None
-
-    # A ratio selects a horizontal force pulse instead of initial-velocity noise.
-    force_ratio: float | None = None
+    # Platform profiles set the force as a fraction of the candidate weight.
+    force_ratio: float = 0.0
     force_duration: float = 1.0
 
     def __post_init__(self):
@@ -33,36 +27,16 @@ class PlaceStabilityConfig:
             raise ValueError('place_stability.reject_failed_trials must be boolean')
         if type(self.n_noise) is not int or self.n_noise < 0:
             raise ValueError('place_stability.n_noise must be a non-negative integer')
-        if type(self.seed) is not int or self.seed < 0:
-            raise ValueError('place_stability.seed must be a non-negative integer')
         if self.contact_hops is not None and (
                 type(self.contact_hops) is not int or self.contact_hops < 0):
             raise ValueError('place_stability.contact_hops must be null or a non-negative integer')
-        std = np.asarray(self.linear_velocity_std, dtype=float)
-        if std.ndim == 0:
-            std = np.repeat(std, 3)
-        if std.shape != (3,) or not np.all(np.isfinite(std)) or np.any(std < 0):
-            raise ValueError('place_stability.linear_velocity_std must be non-negative XYZ deviations')
-        object.__setattr__(self, 'linear_velocity_std', tuple(float(v) for v in std))
-        if self.linear_velocity_magnitude is not None:
-            magnitude = np.asarray(self.linear_velocity_magnitude, dtype=float)
-            if (magnitude.shape != (3,) or not np.all(np.isfinite(magnitude))
-                    or np.any(magnitude < 0)):
-                raise ValueError('place_stability.linear_velocity_magnitude must be non-negative XYZ speeds')
-            if np.any(std != 0) or self.angular_velocity_std_deg != 0:
-                raise ValueError('directional velocities cannot be combined with Gaussian velocity settings')
-            object.__setattr__(self, 'linear_velocity_magnitude', tuple(float(v) for v in magnitude))
         if (not np.isfinite(self.force_duration) or self.force_duration <= 0
                 or isinstance(self.force_duration, bool)):
             raise ValueError('place_stability.force_duration must be finite and positive')
-        if self.force_ratio is not None:
-            if (isinstance(self.force_ratio, bool) or not np.isfinite(self.force_ratio)
-                    or self.force_ratio < 0):
-                raise ValueError('place_stability.force_ratio must be finite and non-negative')
-            if (self.linear_velocity_magnitude is not None or np.any(std != 0)
-                    or self.angular_velocity_std_deg != 0):
-                raise ValueError('force probes cannot be combined with initial-velocity disturbances')
-        limits = (self.angular_velocity_std_deg, self.rotation_weight,
+        if (self.force_ratio is None or isinstance(self.force_ratio, bool)
+                or not np.isfinite(self.force_ratio) or self.force_ratio < 0):
+            raise ValueError('place_stability.force_ratio must be finite and non-negative')
+        limits = (self.rotation_weight,
                   self.settling_position_tolerance, self.settling_rotation_tolerance_deg)
         if self.fail_displacement is not None:
             limits += (self.fail_displacement,)
@@ -74,9 +48,22 @@ class PlaceStabilityConfig:
     def from_mapping(cls, values):
         if not isinstance(values, Mapping):
             raise TypeError('reward.place_stability must be a mapping')
-        if 'position_std' in values or 'rotation_std_deg' in values:
-            raise ValueError('pose-noise place_stability settings are obsolete; configure '
-                             'linear_velocity_std (m/s) and angular_velocity_std_deg (deg/s)')
+        values = dict(values)
+        obsolete = {'position_std', 'rotation_std_deg', 'linear_velocity_std',
+                    'angular_velocity_std_deg', 'linear_velocity_magnitude', 'seed'}
+        legacy = obsolete.intersection(values)
+        if legacy:
+            # Older force-profile snapshots serialized unused velocity defaults.
+            # Read those without restoring a velocity mode or changing a replay.
+            if (values.get('force_ratio') is None
+                    or any(key in values for key in ('position_std', 'rotation_std_deg'))
+                    or values.get('linear_velocity_magnitude') is not None
+                    or np.any(np.asarray(values.get('linear_velocity_std', 0)) != 0)
+                    or values.get('angular_velocity_std_deg', 0) != 0):
+                raise ValueError('initial-velocity/pose-noise place_stability settings are obsolete; '
+                                 'configure force_ratio and force_duration')
+            for key in legacy:
+                values.pop(key)
         return cls(**values)
 
     @property
@@ -97,32 +84,6 @@ class PlaceStabilityConfig:
                 reason not in (None, 'bounded_rocking') for reason in trial_failure_reasons))
             or (self.fail_displacement is not None and displacement > self.fail_displacement)
         )
-
-    def velocity_disturbances(self, *, step, object_index, object_id):
-        """Initial trial velocities; force probes start at rest.
-
-        Velocity probes use circular XY kicks with downward Z and zero spin.
-
-        Equal XY amplitudes form a circle; unequal ones form an ellipse.
-        Every candidate uses the same directions, starting at +X. Historical
-        profiles without fixed magnitudes retain their seeded Gaussian trials.
-        """
-        if self.force_ratio is not None:
-            for _ in range(self.n_noise if self.active else 0):
-                yield np.zeros(3), np.zeros(3)
-            return
-        if self.linear_velocity_magnitude is not None:
-            vx, vy, vz = self.linear_velocity_magnitude
-            for index in range(self.n_noise if self.active else 0):
-                theta = 2 * np.pi * index / self.n_noise
-                yield (np.array([vx * np.cos(theta), vy * np.sin(theta), -vz]),
-                       np.zeros(3))
-            return
-        seed = self.seed + 1009 * step + 6361 * object_index + 9176 * object_id
-        rng = np.random.default_rng(seed)
-        for _ in range(self.n_noise if self.active else 0):
-            yield (rng.normal(0., self.linear_velocity_std, size=3),
-                   rng.normal(0., np.deg2rad(self.angular_velocity_std_deg), size=3))
 
 
 def pose_displacement(initial, final, rotation_weight):
@@ -210,18 +171,13 @@ def robustness_dynamic_entities(backend, snapshot, action, contacts):
     return active
 
 
-def disturbance_scene(backend, snapshot, action, linear, angular, dynamic_entities=None):
-    """Keep nominal poses, freeze distant stones, and kick only the new stone.
-
-    Native linear velocity is in world axes; angular velocity is in body axes.
-    No geometric clearance correction or displacement is applied.
-    """
-    entity = backend.scene_builder.entity_id(action.object_index)
+def disturbance_scene(backend, snapshot, dynamic_entities=None):
+    """Keep nominal poses, freeze distant stones, and start all bodies at rest."""
     zero = np.zeros(3)
     bodies = [backend.core.BodyInstance(
         body.id, body.model, body.pose,
-        linear=linear if body.id == entity else zero,
-        angular=angular if body.id == entity else zero,
+        linear=zero,
+        angular=zero,
         mobility=(backend.core.Mobility.STATIC
                   if dynamic_entities is not None
                   and body.mobility == backend.core.Mobility.DYNAMIC
@@ -233,7 +189,7 @@ def disturbance_scene(backend, snapshot, action, linear, angular, dynamic_entiti
 def disturbance_forces(backend, snapshot, action, trial):
     """World-frame force alpha*m*|g| at the candidate COM, with no applied torque."""
     config = backend.place_stability
-    if config.force_ratio is None:
+    if config.force_ratio == 0:
         return {}
     entity = backend.scene_builder.entity_id(action.object_index)
     body = next(body for body in snapshot.bodies if body.id == entity)
@@ -246,8 +202,7 @@ def disturbance_forces(backend, snapshot, action, trial):
 
 
 def disturbance_force_steps(config, dt):
-    return (max(1, int(np.ceil(config.force_duration / dt - 1e-9)))
-            if config.force_ratio is not None else 0)
+    return max(1, int(np.ceil(config.force_duration / dt - 1e-9)))
 
 
 def disturbance_phase(backend, state):
@@ -257,10 +212,9 @@ def disturbance_phase(backend, state):
         extra = phase.final_extra_steps or 2 * extra
     dt = 2 * phase.dt
     minimum = phase.min_time
-    if backend.place_stability.force_ratio is not None:
-        minimum = max(minimum, disturbance_force_steps(backend.place_stability, dt) * dt)
-        if minimum >= phase.max_time:
-            raise ValueError('place_stability.force_duration must leave time for recovery before max_time')
+    minimum = max(minimum, disturbance_force_steps(backend.place_stability, dt) * dt)
+    if minimum >= phase.max_time:
+        raise ValueError('place_stability.force_duration must leave time for recovery before max_time')
     return replace(phase, dt=dt, extra_steps=extra, min_time=minimum)
 
 
@@ -282,16 +236,14 @@ def evaluate_place_stability(backend, state, action, snapshot, contacts=()):
     if not config.active:
         return 0., [], []
     dynamic = robustness_dynamic_entities(backend, snapshot, action, contacts)
-    outcomes = [_simulate_disturbance(backend, state, action, snapshot, linear, angular, dynamic, trial)
-                for trial, (linear, angular) in enumerate(config.velocity_disturbances(
-                    step=len(state.placed_object_indices) + 1,
-                    object_index=action.object_index, object_id=action.object_id))]
+    outcomes = [_simulate_disturbance(backend, state, action, snapshot, dynamic, trial)
+                for trial in range(config.n_noise)]
     values, reasons = map(list, zip(*outcomes))
     return max(values), values, reasons
 
 
-def _simulate_disturbance(backend, state, action, snapshot, linear, angular, dynamic_entities, trial=0):
-    scene = disturbance_scene(backend, snapshot, action, linear, angular, dynamic_entities)
+def _simulate_disturbance(backend, state, action, snapshot, dynamic_entities, trial=0):
+    scene = disturbance_scene(backend, snapshot, dynamic_entities)
     simulator = backend._new_simulator()
     phase = disturbance_phase(backend, state)
     bodies = [body for body in scene.bodies if body.mobility == backend.core.Mobility.DYNAMIC]

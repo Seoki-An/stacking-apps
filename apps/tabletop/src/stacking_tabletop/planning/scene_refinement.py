@@ -194,7 +194,7 @@ def _coordinator(saved, repository, checkpoint, inventory, progress):
     profiles = saved.context.profiles
     solver = NativeSolverProfile(**dict(profiles['native_solver']))
     simulation = _recorded_simulation(profiles['simulation_profile'])
-    robustness = PlaceStabilityConfig(**dict(profiles['environment_profile']['place_stability']))
+    robustness = PlaceStabilityConfig.from_mapping(dict(profiles['environment_profile']['place_stability']))
     backend = TabletopNativePlanningBackend(inventory, saved.planning, solver, repository)
     placement = CorePlacementBackend.from_profile(
         inventory.models, simulation, place_stability=robustness)
@@ -224,7 +224,7 @@ def _structural_backend(saved, inventory, simulation):
     profile = replace(simulation, placement=placement)
     backend = CorePlacementBackend.from_profile(
         inventory.models, profile,
-        place_stability=PlaceStabilityConfig(**dict(
+        place_stability=PlaceStabilityConfig.from_mapping(dict(
             saved.context.profiles['environment_profile']['place_stability'])),
     )
     backend.reset(inventory.object_ids)

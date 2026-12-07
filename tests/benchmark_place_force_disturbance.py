@@ -1,4 +1,4 @@
-"""Replay saved candidates with velocity disturbances enabled/disabled on CUDA.
+"""Replay saved candidates with force disturbances enabled/disabled on CUDA.
 
 Measures candidate evaluation overhead, not whole-MCTS performance. Saved files
 are read-only; current platform profiles determine the replay physics.
@@ -45,14 +45,14 @@ def main():
             state, candidates, actions = load_case(args.stack, step, ids)
             entry = dict(step=step, candidates=len(actions), modes={})
             report['measurements'].append(entry)
-            timings = {'nominal_only': [], 'velocity_disturbance': []}
+            timings = {'nominal_only': [], 'force_disturbance': []}
             results = {}
             for enabled in (False, True):
                 backend.place_stability = replace(policy, enabled=enabled)
                 backend.place(state, actions[0])
             for repeat in range(args.repeats):
                 for enabled in ((False, True) if repeat % 2 == 0 else (True, False)):
-                    mode = 'velocity_disturbance' if enabled else 'nominal_only'
+                    mode = 'force_disturbance' if enabled else 'nominal_only'
                     backend.place_stability = replace(policy, enabled=enabled)
                     start = time.perf_counter()
                     values = backend.place_batch([state] * len(actions), actions)
@@ -71,7 +71,7 @@ def main():
                 evaluated=v.diagnostics['place_robustness_evaluated'],
                 excursions=v.diagnostics['place_robustness_trial_displacements'],
                 outcomes=v.diagnostics['place_robustness_trial_outcomes'])
-                for c, n, v in zip(candidates, results['nominal_only'], results['velocity_disturbance'])]
+                for c, n, v in zip(candidates, results['nominal_only'], results['force_disturbance'])]
             print(json.dumps({k: v for k, v in entry.items() if k != 'candidates_detail'}), flush=True)
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, indent=2, default=lambda v: v.tolist() if isinstance(v, np.ndarray) else str(v)) + '\n')

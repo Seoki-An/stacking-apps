@@ -93,8 +93,8 @@ Excavator placement robustness applies a horizontal **0.05mg COM force for
 one second**, from each candidate's settled nominal snapshot. Eight equally
 spaced directions are tested with all placed dynamic stones movable. Native
 CPU/CUDA integration applies the pulse without resetting contact warm starts;
-the full peak excursion history includes both pushing and recovery. Tabletop
-retains velocity disturbances. See
+the full peak excursion history includes both pushing and recovery. Tabletop uses the same force pulse with four directions and a two-hop
+movable contact neighborhood. See
 [the current policy and configuration](excavator-simulation.md#placement-robustness-reward)
 for units, defaults, motion metrics, and rejection rules.
 
@@ -536,7 +536,7 @@ whole-structure stability. `--render-only` regenerates figures/videos from the
 saved traces without running the CUDA simulator.
 
 The 6D model adds two patch-bounded tipping moments to the sliding/torsion
-model. Excavator structural validation and velocity-disturbance trials use it on both
+model. Excavator structural validation and force-disturbance trials use it on both
 CPU and CUDA; global damping remains zero. See the
 [saved-scene 4D/6D comparison](excavator-contact-models.md) for rocking outcomes,
 timing, native build requirements, and the remaining physical validation limits.

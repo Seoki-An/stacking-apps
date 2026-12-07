@@ -104,7 +104,7 @@ rejects unresolved initialization explicitly.
 
 These are historical pose-noise measurements. Clearance repair and its benchmark
 controls have been removed after switching to velocity disturbances. Use
-`tests/benchmark_place_velocity_disturbance.py` to measure current candidate
+`tests/benchmark_place_force_disturbance.py` to measure current candidate
 validation overhead; it compares disturbance trials with nominal validation alone.
 
 ## Original CPU/CUDA comparison — 2026-10-02

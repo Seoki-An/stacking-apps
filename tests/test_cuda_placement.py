@@ -135,12 +135,9 @@ def test_fixed_settling_preserves_placed_poses(backends):
     assert result.diagnostics['fixed_scene_resettle_steps'] == 4
 
 
-@pytest.mark.parametrize('directional', [False, True])
-def test_velocity_disturbance_cpu_cuda_parity(backends, directional):
+def test_force_disturbance_cpu_cuda_parity(backends):
     cpu, gpu = backends
-    velocities = ({'linear_velocity_magnitude': (.001, .001, .001)} if directional
-                  else {'linear_velocity_std': (.001, .001, .001), 'seed': 4})
-    config = PlaceStabilityConfig(enabled=True, n_noise=4, **velocities)
+    config = PlaceStabilityConfig(enabled=True, n_noise=4, force_ratio=.05, force_duration=.04)
     cpu.place_stability = gpu.place_stability = config
     action = Action(0, pose(), pose(), object_id=10)
     actual, reference = gpu.place(state(), action), cpu.place(state(), action)
@@ -154,7 +151,7 @@ def test_falling_disturbance_trial_exceeds_excursion_limit_on_cpu_and_cuda(backe
     from stacking_common.environment.robustness import _simulate_disturbance
     cpu, gpu = backends
     policy = PlaceStabilityConfig(True, 1, fail_displacement=.02, reject_failed_trials=True,
-        settling_position_tolerance=.002, settling_rotation_tolerance_deg=.5)
+        settling_position_tolerance=.002, settling_rotation_tolerance_deg=.5, force_duration=.04)
     action = Action(0, pose(z=.4), pose(z=.4), object_id=10)
     physics = core.SimulationConfig()
     physics.gravity = np.array([0., 0., -9.81])
@@ -162,7 +159,7 @@ def test_falling_disturbance_trial_exceeds_excursion_limit_on_cpu_and_cuda(backe
         backend.place_stability = policy
         backend.simulation_config = physics
     snapshot = cpu._scene(state(), action, [0], dynamic_indices={0})
-    peak, reason = _simulate_disturbance(cpu, state(), action, snapshot, np.zeros(3), np.zeros(3), {1})
+    peak, reason = _simulate_disturbance(cpu, state(), action, snapshot, {1})
     assert reason == 'excursion_limit' and peak > .02
     # Robustness normally starts from the final structural snapshot. This
     # deliberately raised snapshot exercises a known falling release instead.
@@ -308,7 +305,7 @@ def test_bulk_placement_samples_match_snapshot_path(backends, monkeypatch):
     if not hasattr(core.CudaSimulationResult, 'sample_poses'):
         pytest.skip('requires bulk sample bindings')
     gpu.place_stability = PlaceStabilityConfig(enabled=True, n_noise=2,
-        linear_velocity_std=(.001, .001, .001), seed=4)
+        force_ratio=.05, force_duration=.04)
     action = Action(1, pose(.5), pose(.5), object_id=20)
     actual = gpu.place(state(True), action)
     for trajectory in actual.trajectories.values():
@@ -348,7 +345,7 @@ def test_support_motion_is_checked_on_cpu_and_cuda(backends):
     physics.gravity = np.array([0., 0., -9.81])
     for backend in (cpu, gpu):
         backend.simulation_config = physics
-        backend.place_stability = PlaceStabilityConfig(True, 1, fail_displacement=.02)
+        backend.place_stability = PlaceStabilityConfig(True, 1, fail_displacement=.02, force_duration=.04)
     snapshot = core.SceneSnapshot(0, [
         core.BodyInstance(1, cpu.models[10], pose(z=.4)),
         core.BodyInstance(2, cpu.models[20], action.pose, mobility=core.Mobility.STATIC),
@@ -361,7 +358,7 @@ def test_support_motion_is_checked_on_cpu_and_cuda(backends):
 
 def test_cuda_nominal_failure_skips_disturbances(backends, monkeypatch):
     _, gpu = backends
-    gpu.place_stability = PlaceStabilityConfig(True, 2)
+    gpu.place_stability = PlaceStabilityConfig(True, 2, force_duration=.04)
     gpu.simulation_config = core.SimulationConfig()
     gpu.config = replace(gpu.config,
         short_gate=replace(gpu.config.short_gate, velocity_integral_threshold=.0001))
@@ -394,10 +391,10 @@ def test_cpu_cuda_trials_use_same_contact_neighborhood(backends, monkeypatch, ho
     monkeypatch.setattr(robustness, 'disturbance_scene', capture)
     monkeypatch.setattr(cuda, 'disturbance_scene', capture)
     for backend in (cpu, gpu):
-        backend.place_stability = PlaceStabilityConfig(True, 2, contact_hops=hops)
+        backend.place_stability = PlaceStabilityConfig(True, 2, contact_hops=hops, force_duration=.04)
     cpu_result = robustness.evaluate_place_stability(cpu, source, action, snapshot, contacts)
     gpu_result = gpu._robustness([(source, action, snapshot, contacts)])[0]
-    assert observed == [expected] * 4
+    assert observed == [expected] * 3  # Two CPU trials; CUDA shares one resting scene.
     assert cpu_result[2] == gpu_result[2] == [None, None]
     assert cpu_result[0] == pytest.approx(gpu_result[0], abs=2e-7)
     assert all(b.mobility == core.Mobility.DYNAMIC for b in snapshot.bodies)
@@ -405,7 +402,7 @@ def test_cpu_cuda_trials_use_same_contact_neighborhood(backends, monkeypatch, ho
 
 def test_cuda_robustness_receives_final_nominal_contacts(backends, monkeypatch):
     _, gpu = backends
-    gpu.place_stability = PlaceStabilityConfig(True, 1, contact_hops=2)
+    gpu.place_stability = PlaceStabilityConfig(True, 1, contact_hops=2, force_duration=.04)
     structural, evaluate = gpu._structural_result, gpu._robustness
     results, received = [], []
     def capture_structural(*args):
@@ -441,8 +438,8 @@ def test_compact_and_full_history_paths_have_identical_trial_results(backends):
     _, gpu = backends
     if not hasattr(core.CudaSimulationPhase, 'sampled_entities'):
         pytest.skip('requires selective native histories')
-    gpu.place_stability = PlaceStabilityConfig(True, 8, (.001, .001, .001),
-                                               contact_hops=0)
+    gpu.place_stability = PlaceStabilityConfig(True, 8, force_ratio=.05,
+                                               contact_hops=0, force_duration=.04)
     action = Action(0, pose(), pose(), object_id=10)
     compact = gpu.place(state(), action)
     gpu._compact_robustness_history = False
@@ -458,7 +455,7 @@ def test_compact_and_full_history_paths_have_identical_trial_results(backends):
                          ids=['unified', 'legacy_staged'])
 def test_prepared_cuda_placements_match_serial_physics_and_all_samples(backends):
     _, gpu = backends
-    gpu.place_stability = PlaceStabilityConfig(True, 2, (.001, .001, .001), contact_hops=2)
+    gpu.place_stability = PlaceStabilityConfig(True, 2, force_ratio=.05, contact_hops=2, force_duration=.04)
     parents = (state(), state(True))
     actions = (Action(0, pose(), pose(), object_id=10),
                Action(1, pose(x=.5), pose(x=.5), object_id=20))

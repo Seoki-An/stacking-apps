@@ -156,15 +156,14 @@ do not alter the committed scene, action, or nominal trajectories.
 | --- | --- | --- |
 | `enabled` | `true` | `true` |
 | `n_noise` (direction count) | 8 | 4 |
-| `force_ratio` | 0.05 | unset |
-| `force_duration` (seconds) | 1.0 | unused |
-| `linear_velocity_magnitude` (m/s) | unset | `[0.02, 0.02, 0.02]` |
+| `force_ratio` | 0.05 | 0.05 |
+| `force_duration` (seconds) | 1.0 | 1.0 |
 | `contact_hops` | `null` (all stones) | 2 |
 | `rotation_weight` (metres/radian) | 0.1 | 0.01 |
 | `reject_failed_trials` | `true` | `true` |
 | `fail_displacement` (metres of combined excursion) | 0.15 | 0.015 |
 
-For `N = n_noise`, trial `k` uses `theta = 2*pi*k/N`. Excavator applies the
+For `N = n_noise`, trial `k` uses `theta = 2*pi*k/N`. Both platforms apply the
 world-frame force `force_ratio * m * |g| * [cos(theta), sin(theta), 0]` at the
 candidate's centre of mass for `force_duration`, then lets the scene recover.
 There is no imposed initial velocity or applied torque. Contact can induce
@@ -173,11 +172,12 @@ CUDA uses one device-resident rollout, preserving contact warm starts and
 histories across force release. Settling cannot finish before the pulse ends.
 The pulse is rounded up to complete simulation timesteps.
 
-Tabletop retains initial velocity `[vx*cos(theta), vy*sin(theta), -vz]` with
-zero angular velocity. Equal XY amplitudes give a circle; unequal amplitudes
-an ellipse. Historical profiles without fixed magnitudes or a force ratio keep
-their seeded Gaussian velocities. Force probes and velocity settings cannot
-be combined in one profile. Directions are independent of object ID and seed.
+Initial-velocity disturbances (directional and Gaussian) have been removed.
+Directions are independent of object ID and seed. Old force-profile snapshots
+with unused velocity defaults remain readable; active velocity profiles must be
+explicitly replaced with `force_ratio` and `force_duration` before replay.
+Tabletop uses the same 0.05mg pulse as an initial setting; its displacement
+limits and two-hop movable neighborhood remain specific to the tabletop profile.
 
 Stones within `contact_hops` remain movable; distant stones retain collision
 geometry but are frozen. `null` includes all dynamic stones, as used for the
@@ -237,8 +237,7 @@ and excursion above `fail_displacement` always reject. Excursion failures use
 The candidate rejection is `place_robustness`; nominal physical failures retain
 precedence and skip disturbance trials.
 
-Diagnostics include `place_robustness_model` (`force_disturbance` or
-`velocity_disturbance`), force ratio/duration for force probes,
+Diagnostics include `place_robustness_model` (`force_disturbance`), force ratio/duration,
 `place_robustness_evaluated`, per-trial excursions/outcomes/failure reasons, raw
 score, and wall time. An enabled but unevaluated trial set means nominal
 validation did not provide an eligible settled scene. Ordinary structural
@@ -247,12 +246,12 @@ validation still uses its own motion-integral limits.
 Pose perturbation and clearance/lift correction have been removed. Old
 `position_std` / `rotation_std_deg` settings fail explicitly instead of silently
 changing their units. Saved runs retain their historical diagnostics; use the
-current configuration for a fresh run. Velocity disturbances test dynamic
-stability under release motion, not placement-pose uncertainty or robot/gripper
+current configuration for a fresh run. Force disturbances test dynamic
+stability under a sustained load, not placement-pose uncertainty or robot/gripper
 insertion feasibility; the latter remains a motion-planning responsibility.
 
-Replay saved candidates with `tests/benchmark_place_velocity_disturbance.py
---stack PATH --steps 1 3 4 --repeats 3 --output /tmp/velocity.json`. The comparison
+Replay saved candidates with `tests/benchmark_place_force_disturbance.py
+--stack PATH --steps 1 3 4 --repeats 3 --output /tmp/force.json`. The comparison
 with nominal validation alone measures candidate overhead, not full-MCTS speed.
 
 ### Saved first-floor replay — 2026-10-14
