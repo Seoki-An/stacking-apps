@@ -22,12 +22,8 @@ def _steps_after(seconds, dt):
 class CudaPlacementBackend(CorePlacementBackend):
     """One GPU workspace per fidelity; each call starts independent branches."""
 
-    # Each native call costs about its step limit regardless of job count, so
-    # fewer, larger chunks win once CPU result work is cheap; 256-placement
-    # chunks lose the CPU/GPU overlap. 512 jobs fit four robustness trials per
-    # placement in about 2-3 GiB of GPU memory.
-    batch_size = 512  # Native capacity: four robustness trials per placement chunk.
-    placement_batch_size = 128  # Branches simulated per GPU chunk before CPU results.
+    batch_size = 512  # Native simulation jobs per call, including individual force probes.
+    placement_batch_size = 128  # Placement candidates per transition chunk.
     # Stop already-failed robustness trials. Older native builds retain full replay.
     early_excursion_stop = True
     # Experimental: no measured benefit on the saved late-stage workloads.
