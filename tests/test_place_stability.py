@@ -318,7 +318,7 @@ def test_local_trial_freezes_only_distant_stones_without_changing_nominal_scene(
         np.testing.assert_array_equal(after.angular, np.zeros(3))
 
 
-@pytest.mark.parametrize('platform,count,hops', [('excavator', 8, None), ('tabletop', 4, 2)])
+@pytest.mark.parametrize('platform,count,hops', [('excavator', 8, 3), ('tabletop', 4, 2)])
 def test_platform_profile_uses_weight_normalized_force_probes(platform, count, hops):
     from stacking_common.environment.robustness import disturbance_forces
     config = load_environment_profile(ROOT / f'apps/{platform}/config/environment.yml').place_stability

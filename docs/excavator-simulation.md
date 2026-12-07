@@ -158,7 +158,7 @@ do not alter the committed scene, action, or nominal trajectories.
 | `n_noise` (direction count) | 8 | 4 |
 | `force_ratio` | 0.05 | 0.05 |
 | `force_duration` (seconds) | 1.0 | 1.0 |
-| `contact_hops` | `null` (all stones) | 2 |
+| `contact_hops` | 3 | 2 |
 | `rotation_weight` (metres/radian) | 0.1 | 0.01 |
 | `reject_failed_trials` | `true` | `true` |
 | `fail_displacement` (metres of combined excursion) | 0.15 | 0.015 |
@@ -181,7 +181,12 @@ limits and two-hop movable neighborhood remain specific to the tabletop profile.
 
 Stones within `contact_hops` remain movable; distant stones retain collision
 geometry but are frozen. `null` includes all dynamic stones, as used for the
-excavator force calibration. Structurally fixed stones remain fixed. The
+excavator force calibration. Excavator trials use 3 hops: on the 92 robustness
+placements of pyramid step 54 (256 iterations), trials took 16.1 s instead of
+37.2 s and 2 of the 92 failure decisions changed. Searches at pyramid steps 48 and 54
+selected the same placements and finished in 38.8 and 67.0 s instead of 44.2
+and 92.9 s. Two hops missed 3 of the 9 full-scene failures. Structurally fixed
+stones remain fixed. The
 0.05mg setting is a conservative starting disturbance criterion, not a
 real-world stability certificate; 134 saved scenes from three plans were
 measured, with numerical checks at higher iteration budgets and finer timesteps.

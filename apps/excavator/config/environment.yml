@@ -20,7 +20,7 @@ reward:
   place_stability:
     enabled: true
     n_noise: 8  # Equally spaced world XY directions.
-    contact_hops: null  # All placed stones remain movable.
+    contact_hops: 3  # Stones within three contact links move; distant stones stay fixed.
     force_ratio: 0.05  # Force = ratio * candidate mass * gravity magnitude.
     force_duration: 1.0  # Seconds; then observe free recovery.
     rotation_weight: 0.1
