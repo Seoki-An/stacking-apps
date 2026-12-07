@@ -75,10 +75,10 @@ For recorded-scene MCTS, native direct/regrasp planning, `.stack` runs, and
 checkpoint resume, see [the excavator planning guide](docs/excavator-planning.md).
 Native search-only timings are recorded in the
 [excavator PMBS benchmark](docs/excavator-mcts-pmbs-benchmark.md).
-For a CPU/GPU comparison with shared batch sizes and no search time budget,
-see the [matched throughput benchmark](docs/mcts-cpu-gpu-matched-benchmark.md).
+For CPU/GPU timing on equal input batches and an optional whole-MCTS batch sweep,
+see the [fixed-batch benchmark](docs/mcts-cpu-gpu-matched-benchmark.md).
 Run the scripts in [benchmarks/](benchmarks/) from the repository root. The
-matched-benchmark preparation command writes inputs without running searches.
+fixed-batch preparation command writes inputs without running searches.
 Published results live in [docs/benchmarks/](docs/benchmarks/), and local runs
 can be saved under `.stacks/benchmarks/`.
 

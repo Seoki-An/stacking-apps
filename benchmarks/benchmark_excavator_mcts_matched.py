@@ -38,36 +38,24 @@ def write_json(path, value):
 def matched_config(base, batch_size, iterations):
     values = deepcopy(base)
     values["tree"].update(iterations=iterations, max_search_time=None)
-    values["generation"].update(batch_size=batch_size, evaluation_batch_size=batch_size)
+    values["generation"]["evaluation_batch_size"] = batch_size
     return values
 
 
-def trial_command(config, state, backend, seed, batch_size, workers, noise_trials, output):
+def trial_command(config, state, backend, seed, workers, output):
     command = [sys.executable, str(BENCHMARK), "--backend", backend,
                "--config", str(config), "--target-shape", "default",
+               "--inventory", "real", "--full-scene",
                "--seed", str(seed), "--workers", str(workers),
                "--early-stops", "excursion", "--output", str(output)]
     if state is not None:
         command.extend(("--state", str(state)))
-    if backend == "cuda":
-        command.extend(("--posegen-batch-size", str(batch_size),
-                        "--placement-batch-size", str(batch_size),
-                        "--cuda-batch-size", str(max(batch_size, min(512, batch_size * noise_trials)))))
     return command
 
 
-def export_scene(spec, directory, inventory):
-    from stacking_common.artifacts import StackRunStore
+def validate_recorded_scene(checkpoint, context, inventory, name):
     from stacking_common.artifacts.planning_context import _values
 
-    name, separator, source = spec.partition("=")
-    run, colon, step = source.rpartition(":")
-    if (not separator or not colon or not step.isdigit() or name == "empty"
-            or not re.fullmatch(r"[A-Za-z0-9_-]+", name)):
-        raise ValueError("scene must be NAME=RUN.stack:STEP; NAME uses letters, numbers, _ or -")
-    source = Path(run).resolve()
-    checkpoint = StackRunStore.load_planning_checkpoint(source, step=int(step))
-    context = StackRunStore.load_run_context(source, checkpoint.context_sha256)
     previous = _values(context.profiles["inventory_profile"])
     current = _values(inventory)
     for key in ("target", "density", "density_overrides"):
@@ -80,6 +68,20 @@ def export_scene(spec, directory, inventory):
             path = ROOT / inventory.model_directory / f"model_{object_id}{suffix}"
             if context.asset_hashes.get(f"{role}/{object_id}") != digest(path):
                 raise ValueError(f"{name}: recorded {role}/{object_id} differs from current assets")
+
+
+def export_scene(spec, directory, inventory):
+    from stacking_common.artifacts import StackRunStore
+
+    name, separator, source = spec.partition("=")
+    run, colon, step = source.rpartition(":")
+    if (not separator or not colon or not step.isdigit() or name == "empty"
+            or not re.fullmatch(r"[A-Za-z0-9_-]+", name)):
+        raise ValueError("scene must be NAME=RUN.stack:STEP; NAME uses letters, numbers, _ or -")
+    source = Path(run).resolve()
+    checkpoint = StackRunStore.load_planning_checkpoint(source, step=int(step))
+    context = StackRunStore.load_run_context(source, checkpoint.context_sha256)
+    validate_recorded_scene(checkpoint, context, inventory, name)
     path = directory / f"{name}.pkl"
     with path.open("xb") as stream:
         pickle.dump(checkpoint.state, stream)
@@ -93,12 +95,15 @@ def prepare(args):
     from stacking_common.artifacts.planning_context import _values
     from stacking_common.profiles.mcts import load_mcts_profile
     from stacking_excavator import ExcavatorApplication
+    from benchmark_excavator_cuda_mcts import full_scene_profile
+    from dataclasses import replace
 
     output = args.output.resolve()
     if output.exists():
         raise FileExistsError(output)
-    app = ExcavatorApplication.from_repository(ROOT, target_shape="default")
-    base = yaml.safe_load((ROOT / "apps/excavator/config/mcts_cpu.yml").read_text())
+    app = ExcavatorApplication.from_repository(ROOT, target_shape="default", inventory_name="real")
+    app = replace(app, simulation_profile=full_scene_profile(app.simulation_profile))
+    base = yaml.safe_load((ROOT / "apps/excavator/config/mcts_cuda.yml").read_text())
     output.mkdir(parents=True)
     for name in ("configs", "states", "runs"):
         (output / name).mkdir()
@@ -116,7 +121,6 @@ def prepare(args):
         load_mcts_profile(path)
         configs[batch] = path
     trials = []
-    noise_trials = app.environment_profile.place_stability.n_noise
     for batch in args.batch_sizes:
         for name, scene in scenes.items():
             for index, seed in enumerate(args.seeds):
@@ -126,8 +130,7 @@ def prepare(args):
                     workers = args.cpu_workers if backend == "cpu" else args.gpu_workers
                     trials.append(dict(scene=name, batch_size=batch, backend=backend, seed=seed,
                                        output=str(path), command=trial_command(
-                                           configs[batch], scene["state"], backend, seed,
-                                           batch, workers, noise_trials, path)))
+                                           configs[batch], scene["state"], backend, seed, workers, path)))
     inputs = {BENCHMARK, Path(__file__).resolve(), Path(core._native.__file__).resolve()}
     for directory, pattern in ((ROOT / "packages/stacking-common/src", "*.py"),
                                (ROOT / "apps/excavator/src", "*.py"),
@@ -141,6 +144,8 @@ def prepare(args):
     paper = ROOT.parent / "stacking-paper/root.pdf"
     protocol = dict(
         status="prepared", repository=str(ROOT), python=sys.executable,
+        comparison="common_policy_evaluation_batch_sweep", simulation_scope="full_scene",
+        base_profile="apps/excavator/config/mcts_cuda.yml",
         iterations=args.iterations, max_time_seconds=None, target_shape="default",
         inventory_profile=_values(app.inventory_profile),
         physical_profiles={name: _values(getattr(app, name)) for name in (
@@ -254,7 +259,7 @@ def main(argv=None):
     preparation = commands.add_parser("prepare", help="write inputs and protocol without running searches")
     preparation.add_argument("--output", type=Path, required=True)
     preparation.add_argument("--scene", action="append", default=[], metavar="NAME=RUN.stack:STEP")
-    preparation.add_argument("--batch-sizes", type=positive, nargs="+", default=[32])
+    preparation.add_argument("--batch-sizes", type=positive, nargs="+", default=[32, 64, 128, 256])
     preparation.add_argument("--iterations", type=positive, default=4096)
     preparation.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     preparation.add_argument("--cpu-workers", type=positive, default=12)

@@ -36,26 +36,30 @@ def test_prepare_never_builds_or_runs_search(tmp_path, monkeypatch):
         profile = load_mcts_profile(output / "configs" / f"batch-{batch}.yml")
         assert profile.request.max_time_seconds is None
         assert profile.request.iterations == 512
-        assert profile.tree.generation_batch_size == profile.tree.evaluation_batch_size == batch
+        assert profile.tree.evaluation_batch_size == batch
+        assert profile.tree.generation_batch_size == 64
     for trial in protocol["trials"]:
         command = trial["command"]
         assert command[command.index("--target-shape") + 1] == "default"
         assert command[command.index("--early-stops") + 1] == "excursion"
+        assert '--full-scene' in command
+        assert command[command.index('--inventory') + 1] == 'real'
         if trial["backend"] == "cuda":
-            assert command[command.index("--placement-batch-size") + 1] == str(trial["batch_size"])
-            assert command[command.index("--posegen-batch-size") + 1] == str(trial["batch_size"])
+            for flag in ('--placement-batch-size', '--posegen-batch-size', '--cuda-batch-size'):
+                assert flag not in command
     benchmark.verify_inputs(protocol)
     with pytest.raises(FileExistsError):
         benchmark.main(["prepare", "--output", str(output)])
 
 
 def test_shared_batch_profile_keeps_the_search_policy():
-    base = yaml.safe_load((benchmark.ROOT / "apps/excavator/config/mcts_cpu.yml").read_text())
+    base = yaml.safe_load((benchmark.ROOT / "apps/excavator/config/mcts_cuda.yml").read_text())
     snapshot = deepcopy(base)
     matched = benchmark.matched_config(base, 32, 1024)
     for key in ("root_cem", "widening", "final_selection", "bootstrap"):
         assert matched[key] == base[key]
     assert matched["tree"]["max_depth"] == base["tree"]["max_depth"]
+    assert matched['generation']['batch_size'] == base['generation']['batch_size']
     assert base == snapshot
 
 
