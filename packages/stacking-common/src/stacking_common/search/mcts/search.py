@@ -50,8 +50,11 @@ class MCTSSearchRequest:
         default_factory=ExecutionRejections
     )
     seed_actions: tuple[Action, ...] = ()
+    max_transition_evaluations: int | None = None
 
     def __post_init__(self) -> None:
+        if self.max_transition_evaluations is not None and self.max_transition_evaluations <= 0:
+            raise ValueError("Evaluation limit must be positive")
         if self.iterations <= 0:
             raise ValueError("MCTS search iterations must be positive")
         if not math.isfinite(self.epsilon) or not 0.0 <= self.epsilon <= 1.0:
@@ -202,6 +205,8 @@ class MCTSSearchResult(Generic[ObservationT]):
 
 @dataclass
 class _SearchCounters:
+    max_evaluations: int | None = None
+
     generation_deadline: float | None = None
     completed_iterations: int = 0
     expansion_calls: int = 0
@@ -241,6 +246,12 @@ class _SearchCounters:
     short_structural_job_seconds: float = 0.0
     long_settling_job_seconds: float = 0.0
     long_structural_job_seconds: float = 0.0
+
+    def allowance(self, batch_size: int) -> int:
+        """Return the number of new physics evaluations this batch can submit."""
+        if self.max_evaluations is None:
+            return batch_size
+        return min(batch_size, self.max_evaluations - self.evaluated_candidates)
 
 
 class MonteCarloTreeSearch(Generic[ObservationT]):
@@ -294,7 +305,10 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
             else time.monotonic() + request.max_time_seconds
         )
         iteration_deadline = deadline
-        counters = _SearchCounters(generation_deadline=iteration_deadline)
+        counters = _SearchCounters(
+            generation_deadline=iteration_deadline,
+            max_evaluations=request.max_transition_evaluations,
+        )
         root.detach()
         # Relaxed descendants must not bypass strict admission on the next
         # search (including after subtree promotion). Keep the committed state.
@@ -357,7 +371,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                 if child.action is not None
             ]
             for _ in range(self.config.rejected_root_retry_rounds):
-                if selected is not None:
+                if selected is not None or not counters.allowance(1):
                     break
                 if deadline is not None and time.monotonic() >= deadline:
                     break
@@ -413,7 +427,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                     if child.action is not None
                 )
                 selected, ranked_candidates = self._final_select(root)
-            if selected is None:
+            if selected is None and counters.allowance(1):
                 selected, ranked_candidates, fallback = self._run_proposal_fallback(
                     root, request, counters, deadline
                 )
@@ -502,7 +516,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
         self, root: MCTSNode, request: MCTSSearchRequest, counters: _SearchCounters,
     ) -> None:
         """Search each admitted pool using the remaining shared budget."""
-        while counters.completed_iterations < request.iterations:
+        while counters.completed_iterations < request.iterations and counters.allowance(1):
             # Root admission has finished. An empty/rejected pool has no
             # evidence to back up; leave its budget for retries or fallback.
             if not root.selectable_children():
@@ -627,7 +641,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
         excluded = []
         selected, ranked, pools, generated, accepted = None, (), 0, 0, 0
         for pool in range(self.config.rejected_root_retry_rounds + 1):
-            if ((deadline is not None and time.monotonic() >= deadline)
+            if (not counters.allowance(1) or (deadline is not None and time.monotonic() >= deadline)
                     or counters.root_validation_timed_out):
                 break
             with ExitStack() as stack:
@@ -766,7 +780,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
 
         generated_before = counters.generated_candidates
         evaluated_before = counters.evaluated_candidates
-        evaluation_limit = self.config.evaluation_batch_size
+        evaluation_limit = counters.allowance(self.config.evaluation_batch_size)
         selected_children = list(children[:evaluation_limit])
         for child in selected_children:
             child.info["root_lookahead_attempted"] = True
@@ -784,7 +798,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
     def _run_continuation_batch(self, children, request, counters) -> int:
         """Expand and evaluate one level beneath independent parent nodes."""
         selected_children = list(children)
-        evaluation_limit = self.config.evaluation_batch_size
+        evaluation_limit = counters.allowance(self.config.evaluation_batch_size)
         targets = self._allocate_generation_slots(
             selected_children,
             evaluation_limit - sum(
@@ -859,7 +873,8 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
         most its current generation allowance; multiple slots may share a state.
         """
 
-        limit = min(remaining_iterations, self.config.evaluation_batch_size)
+        evaluation_limit = counters.allowance(self.config.evaluation_batch_size)
+        limit = min(remaining_iterations, evaluation_limit)
         if (
             limit < 2
             or self.config.max_depth <= 1
@@ -908,7 +923,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
         }
         targets = self._allocate_generation_slots(
             list(expansions),
-            self.config.evaluation_batch_size
+            evaluation_limit
             - len(pending) - sum(expansions.values()),
             reserved=expansions,
         )
@@ -952,7 +967,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
         evaluation_nodes = [node for node in selected_nodes if not node.evaluated]
         evaluation_set = set(evaluation_nodes)
         for selected in selected_nodes:
-            if len(evaluation_nodes) >= self.config.evaluation_batch_size:
+            if len(evaluation_nodes) >= evaluation_limit:
                 break
             if selected.parent is None:
                 continue
@@ -961,7 +976,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                     continue
                 evaluation_nodes.append(sibling)
                 evaluation_set.add(sibling)
-                if len(evaluation_nodes) >= self.config.evaluation_batch_size:
+                if len(evaluation_nodes) >= evaluation_limit:
                     break
 
         if evaluation_nodes:
@@ -1077,7 +1092,7 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
             batch = [node]
             if node.parent is not None:
                 batch.extend(c for c in node.parent.pending_children() if c is not node)
-            self._evaluate_many(batch[:self.config.evaluation_batch_size],
+            self._evaluate_many(batch[:counters.allowance(self.config.evaluation_batch_size)],
                                 request.evaluation_fidelity, counters)
         unvisited = node.visits == 0
         complete_path = node.terminal or node.depth >= self.config.max_depth
@@ -1432,6 +1447,8 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
             for node in nodes
         ):
             raise ValueError("MCTS candidate is missing its parent transition data")
+        if len(nodes) > counters.allowance(len(nodes)):
+            raise RuntimeError("Transition evaluation budget exceeded")
         states = [node.parent.state for node in nodes]
         actions = [node.action for node in nodes]
         self._record_evaluation_batch(counters, fidelity, len(actions))
@@ -1531,7 +1548,10 @@ class MonteCarloTreeSearch(Generic[ObservationT]):
                         info=child.info,
                     )
                 break
-            batch = nodes[start : start + batch_size]
+            available = counters.allowance(batch_size)
+            if not available:
+                break
+            batch = nodes[start : start + available]
             self._evaluate_many(batch, fidelity, counters, full_scene=True)
             if any(child.info.get("simulation_frozen_object_count", 0)
                    for child in batch):

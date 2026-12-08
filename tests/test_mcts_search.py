@@ -156,6 +156,30 @@ def test_coordinator_runs_complete_deterministic_search_cycles() -> None:
     assert result.failed_evaluations == 0
 
 
+@pytest.mark.parametrize("budget", [1, 2, 3])
+def test_transition_budget_limits_root_and_descendant_batches(budget):
+    from dataclasses import replace
+
+    class CountingEvaluator(_DeterministicEvaluator):
+        calls = 0
+
+        def evaluate(self, state, action, fidelity):
+            self.calls += 1
+            return super().evaluate(state, action, fidelity)
+
+    evaluator = CountingEvaluator()
+    search = MonteCarloTreeSearch(
+        replace(_config(), evaluation_batch_size=2),
+        _RemainingObjectGenerator(), _ObjectPriorityScorer(), evaluator, _ZeroEstimator(),
+    )
+    result = search.search(
+        MCTSNode(state=_state(), observation=()),
+        MCTSSearchRequest(iterations=16, max_transition_evaluations=budget),
+    )
+    assert result.selected is not None
+    assert result.evaluated_candidates == evaluator.calls == budget
+
+
 def test_empty_root_pool_skips_same_floor_retry():
     from dataclasses import replace
     from types import SimpleNamespace
